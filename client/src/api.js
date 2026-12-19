@@ -1,0 +1,18 @@
+// Small wrapper around fetch: sends JSON, and throws on error responses.
+// The browser attaches the login cookie by itself (same origin).
+export async function api(path, { method = 'GET', body } = {}) {
+  const res = await fetch(`/api${path}`, {
+    method,
+    headers: body ? { 'Content-Type': 'application/json' } : undefined,
+    body: body ? JSON.stringify(body) : undefined,
+  });
+
+  if (res.status === 204) return null;
+
+  // If the server is down, the reply may not be JSON.
+  const data = await res.json().catch(() => null);
+  if (!res.ok || !data) {
+    throw new Error(data?.message || 'Could not reach the server');
+  }
+  return data;
+}

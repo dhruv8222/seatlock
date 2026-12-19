@@ -1,0 +1,17 @@
+/* Basic styles only. Stage 7 does the UI polish. */
+* { box-sizing: border-box; }
+body { margin: 0; font-family: system-ui, sans-serif; line-height: 1.5; color: #1f2937; }
+nav { display: flex; flex-wrap: wrap; gap: 1rem; align-items: center; padding: 1rem; border-bottom: 1px solid #d1d5db; }
+.brand { margin-right: auto; font-weight: 700; }
+main { max-width: 640px; margin: 0 auto; padding: 1rem; }
+a { color: #1d4ed8; }
+form { display: grid; gap: 1rem; }
+label { display: grid; gap: 0.25rem; }
+input, textarea, button { font: inherit; padding: 0.5rem; }
+button { cursor: pointer; }
+.event-list { list-style: none; padding: 0; }
+.event-list li { border-bottom: 1px solid #d1d5db; }
+.event-list h2 { margin-bottom: 0; font-size: 1.2rem; }
+.description { white-space: pre-wrap; }
+.actions { display: flex; gap: 1rem; align-items: center; }
+.error, .danger { color: #b91c1c; }
