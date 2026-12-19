@@ -2,7 +2,7 @@ const bcrypt = require('bcrypt');
 const jwt = require('jsonwebtoken');
 const User = require('../models/User');
 const { jwtSecret, isProduction } = require('../config/env');
-const { AppError } = require('../middleware/errorHandler');
+const { AppError } = require('../middlewares/errorHandler');
 
 const SEVEN_DAYS_IN_SECONDS = 7 * 24 * 60 * 60;
 

@@ -1,5 +1,5 @@
 const mongoose = require('mongoose');
-const { mongoUri } = require('./env');
+const { mongoUri } = require('../config/env');
 
 async function connectDB() {
   if (!mongoUri) {

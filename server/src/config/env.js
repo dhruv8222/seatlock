@@ -1,6 +1,6 @@
 const path = require('path');
 
-require('dotenv').config({ path: path.join(__dirname, '../.env'), quiet: true });
+require('dotenv').config({ path: path.join(__dirname, '../../.env'), quiet: true });
 
 // Fail at startup instead of at the first login.
 if (!process.env.JWT_SECRET) {

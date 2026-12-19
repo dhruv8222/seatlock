@@ -1,5 +1,5 @@
 const Event = require('../models/Event');
-const { AppError } = require('../middleware/errorHandler');
+const { AppError } = require('../middlewares/errorHandler');
 
 // Shared by update and delete: the event must exist and belong to this user.
 async function findOwnedEvent(eventId, user) {

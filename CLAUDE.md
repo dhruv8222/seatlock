@@ -14,6 +14,25 @@ In production, Express serves the React build from the same domain.
 6. QR tickets and camera check-in
 7. Organizer dashboard, UI polish, README
 
+## Server structure
+```
+server/
+  src/
+    config/env.js   # loads server/.env
+    db/db.js        # MongoDB connection
+    controllers/    # handle request and response only
+    services/       # business logic, added from stage 2
+    middlewares/
+    models/
+    routes/
+    app.js          # builds the Express app
+  scripts/
+  tests/
+  server.js         # connects to the DB, starts listening
+```
+- From stage 2, business logic goes in src/services. Controllers only
+  read the request, call a service and send the response.
+
 ## Rules
 - Build only the stage I ask for, then stop.
 - No Redis, Docker, TypeScript or extra libraries without asking.

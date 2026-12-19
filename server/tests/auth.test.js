@@ -1,7 +1,7 @@
 const request = require('supertest');
 const jwt = require('jsonwebtoken');
-const app = require('../app');
-const User = require('../models/User');
+const app = require('../src/app');
+const User = require('../src/models/User');
 const { loginAs, PASSWORD } = require('./helpers');
 
 const newUser = { name: 'Asha', email: 'asha@test.com', password: PASSWORD };

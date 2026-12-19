@@ -1,7 +1,7 @@
 const bcrypt = require('bcrypt');
 const request = require('supertest');
-const app = require('../app');
-const User = require('../models/User');
+const app = require('../src/app');
+const User = require('../src/models/User');
 
 const PASSWORD = 'password123';
 

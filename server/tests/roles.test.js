@@ -1,7 +1,7 @@
 const request = require('supertest');
-const app = require('../app');
-const Event = require('../models/Event');
-const User = require('../models/User');
+const app = require('../src/app');
+const Event = require('../src/models/Event');
+const User = require('../src/models/User');
 const { loginAs, eventData } = require('./helpers');
 
 test('a logged-out visitor cannot create an event', async () => {

@@ -1,7 +1,7 @@
 const mongoose = require('mongoose');
 const request = require('supertest');
-const app = require('../app');
-const Event = require('../models/Event');
+const app = require('../src/app');
+const Event = require('../src/models/Event');
 const { loginAs, eventData } = require('./helpers');
 
 const HOUR = 60 * 60 * 1000;

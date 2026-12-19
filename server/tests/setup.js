@@ -5,7 +5,7 @@ process.env.NODE_ENV = 'test';
 const os = require('os');
 const mongoose = require('mongoose');
 const { MongoMemoryServer } = require('mongodb-memory-server');
-const User = require('../models/User');
+const User = require('../src/models/User');
 
 let mongo;
 

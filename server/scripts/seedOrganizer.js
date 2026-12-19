@@ -2,9 +2,9 @@
 // Run with: npm run seed
 const bcrypt = require('bcrypt');
 const mongoose = require('mongoose');
-const connectDB = require('../config/db');
-const User = require('../models/User');
-const { cleanString, cleanEmail, cleanNewPassword } = require('../middleware/validate');
+const connectDB = require('../src/db/db');
+const User = require('../src/models/User');
+const { cleanString, cleanEmail, cleanNewPassword } = require('../src/middlewares/validate');
 
 async function seed() {
   const name = cleanString(process.env.SEED_ORGANIZER_NAME, 'SEED_ORGANIZER_NAME', { min: 1, max: 80 });

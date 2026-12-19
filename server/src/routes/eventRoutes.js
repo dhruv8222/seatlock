@@ -6,8 +6,8 @@ const {
   updateEvent,
   deleteEvent,
 } = require('../controllers/eventController');
-const { requireAuth, requireRole } = require('../middleware/auth');
-const { validateEvent } = require('../middleware/validate');
+const { requireAuth, requireRole } = require('../middlewares/auth');
+const { validateEvent } = require('../middlewares/validate');
 
 const router = express.Router();
 const organizerOnly = [requireAuth, requireRole('organizer')];
