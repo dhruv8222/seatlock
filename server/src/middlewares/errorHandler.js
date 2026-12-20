@@ -12,14 +12,14 @@ function notFound(req, res, next) {
 
 // Express knows this is an error handler because it takes 4 arguments.
 function errorHandler(err, req, res, next) {
-  // MongoDB unique index violation. The only unique field so far is User.email.
-  if (err.code === 11000) {
+  // MongoDB unique index violation on User.email.
+  if (err.code === 11000 && err.keyPattern?.email) {
     return res.status(409).json({ message: 'Email is already registered' });
   }
 
-  // Mongoose could not convert a value, e.g. /api/events/not-an-id
-  if (err.name === 'CastError') {
-    return res.status(400).json({ message: `Invalid ${err.path}` });
+  // A badly formed id, e.g. /api/events/not-an-id, can't match anything.
+  if (err.name === 'CastError' && err.kind === 'ObjectId') {
+    return res.status(404).json({ message: 'Not found' });
   }
 
   const status = err.status || 500;

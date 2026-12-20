@@ -7,6 +7,7 @@
     "start": "node server.js",
     "dev": "node --watch server.js",
     "seed": "node scripts/seedOrganizer.js",
+    "backfill:seats": "node scripts/backfillSeats.js",
     "test": "jest"
   },
   "jest": {
@@ -14,6 +15,8 @@
     "testMatch": [
       "**/tests/**/*.test.js"
     ],
+    "globalSetup": "<rootDir>/tests/globalSetup.js",
+    "globalTeardown": "<rootDir>/tests/globalTeardown.js",
     "setupFilesAfterEnv": [
       "<rootDir>/tests/setup.js"
     ],

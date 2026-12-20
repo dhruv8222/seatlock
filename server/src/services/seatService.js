@@ -1,0 +1,183 @@
+const mongoose = require('mongoose');
+const Event = require('../models/Event');
+const Seat = require('../models/Seat');
+const { AppError } = require('../middlewares/errorHandler');
+
+const HOLD_MS = 5 * 60 * 1000;
+const MAX_HOLDS = 6;
+const LIMIT_MESSAGE = `You can hold at most ${MAX_HOLDS} seats per event`;
+
+// ---- Seat map ----
+
+// What the client may see. heldBy is never sent, only whether it is you.
+function toSeatView(seat, userId, now) {
+  // An expired hold counts as available even before the cleanup job runs.
+  const isHeld = seat.status === 'held' && seat.holdExpiresAt > now;
+  const heldByMe = isHeld && Boolean(userId) && seat.heldBy.equals(userId);
+
+  const view = {
+    id: seat._id,
+    label: seat.label,
+    row: seat.row,
+    number: seat.number,
+    status: seat.status === 'held' && !isHeld ? 'available' : seat.status,
+    heldByMe,
+  };
+  // Time left, not a timestamp, so a wrong clock in the browser doesn't matter.
+  if (heldByMe) view.expiresInMs = seat.holdExpiresAt - now;
+  return view;
+}
+
+// userId is undefined for visitors who are not logged in.
+async function getSeatMap(eventId, userId) {
+  if (!(await Event.exists({ _id: eventId }))) throw new AppError(404, 'Event not found');
+
+  const seats = await Seat.find({ event: eventId }).sort({ row: 1, number: 1 });
+  const now = new Date();
+  return seats.map((seat) => toSeatView(seat, userId, now));
+}
+
+// ---- Hold and release ----
+
+function countActiveHolds(eventId, userId) {
+  return Seat.countDocuments({
+    event: eventId,
+    heldBy: userId,
+    status: 'held',
+    holdExpiresAt: { $gt: new Date() },
+  });
+}
+
+async function holdSeat(eventId, seatId, userId) {
+  const event = await Event.findById(eventId);
+  if (!event) throw new AppError(404, 'Event not found');
+  if (event.startsAt <= new Date()) throw new AppError(409, 'This event has already started');
+
+  if ((await countActiveHolds(eventId, userId)) >= MAX_HOLDS) {
+    throw new AppError(409, LIMIT_MESSAGE);
+  }
+
+  // The check and the update are ONE atomic step on one document, so if many
+  // users ask for the same seat, only the first still matches this filter.
+  const now = new Date();
+  const seat = await Seat.findOneAndUpdate(
+    {
+      _id: seatId,
+      event: eventId,
+      $or: [{ status: 'available' }, { status: 'held', holdExpiresAt: { $lte: now } }],
+    },
+    {
+      $set: {
+        status: 'held',
+        heldBy: userId,
+        holdExpiresAt: new Date(now.getTime() + HOLD_MS),
+      },
+    },
+    { returnDocument: 'after' }
+  );
+
+  if (!seat) {
+    const existing = await Seat.findOne({ _id: seatId, event: eventId });
+    if (!existing) throw new AppError(404, 'Seat not found');
+    throw new AppError(409, `Seat ${existing.label} was just taken`);
+  }
+
+  // Parallel requests for different seats can all pass the first count.
+  // So count again after claiming: whoever claims last sees every earlier
+  // claim and undoes its own.
+  if ((await countActiveHolds(eventId, userId)) > MAX_HOLDS) {
+    await undoHold(seat);
+    throw new AppError(409, LIMIT_MESSAGE);
+  }
+
+  return toSeatView(seat, userId, new Date());
+}
+
+// Matches the exact hold we created. If it expired and someone else now has
+// the seat, nothing matches and their hold is safe.
+async function undoHold(seat) {
+  await Seat.updateOne(
+    {
+      _id: seat._id,
+      status: 'held',
+      heldBy: seat.heldBy,
+      holdExpiresAt: seat.holdExpiresAt,
+    },
+    { $set: { status: 'available' }, $unset: { heldBy: 1, holdExpiresAt: 1 } }
+  );
+}
+
+async function releaseSeat(eventId, seatId, userId) {
+  const seat = await Seat.findOneAndUpdate(
+    { _id: seatId, event: eventId, status: 'held', heldBy: userId },
+    { $set: { status: 'available' }, $unset: { heldBy: 1, holdExpiresAt: 1 } }
+  );
+  if (seat) return;
+
+  if (!(await Seat.exists({ _id: seatId, event: eventId }))) {
+    throw new AppError(404, 'Seat not found');
+  }
+  throw new AppError(403, 'You are not holding this seat');
+}
+
+// Runs on a timer in server.js. Only tidies the data: every query above
+// already treats an expired hold as available.
+async function releaseExpiredHolds() {
+  const result = await Seat.updateMany(
+    { status: 'held', holdExpiresAt: { $lte: new Date() } },
+    { $set: { status: 'available' }, $unset: { heldBy: 1, holdExpiresAt: 1 } }
+  );
+  return result.modifiedCount;
+}
+
+// ---- Used by eventService, always inside a transaction (session) ----
+
+async function createSeats(event, session) {
+  const seats = [];
+  for (let r = 0; r < event.rows; r++) {
+    const row = String.fromCharCode(65 + r); // 0 -> "A", 25 -> "Z"
+    for (let number = 1; number <= event.seatsPerRow; number++) {
+      seats.push({ event: event._id, label: `${row}${number}`, row, number });
+    }
+  }
+  await Seat.insertMany(seats, { session });
+}
+
+async function deleteSeats(eventId, session) {
+  const inUse = await Seat.exists({
+    event: eventId,
+    $or: [{ status: 'booked' }, { status: 'held', holdExpiresAt: { $gt: new Date() } }],
+  }).session(session);
+  if (inUse) throw new AppError(409, 'Some seats are booked or on hold, so this cannot be changed now');
+
+  // If someone holds a seat after the check above, this delete conflicts with
+  // their write. MongoDB then retries the transaction, and the check sees it.
+  await Seat.deleteMany({ event: eventId }).session(session);
+}
+
+// For events created before seats existed. Safe to run more than once.
+async function createMissingSeats() {
+  let fixed = 0;
+  for (const { _id } of await Event.find().select('_id')) {
+    if (await Seat.exists({ event: _id })) continue;
+    await mongoose.connection.transaction(async (session) => {
+      const event = await Event.findById(_id).session(session);
+      if (event) await createSeats(event, session);
+    });
+    fixed++;
+  }
+  return fixed;
+}
+
+module.exports = {
+  HOLD_MS,
+  MAX_HOLDS,
+  getSeatMap,
+  holdSeat,
+  undoHold,
+  releaseSeat,
+  releaseExpiredHolds,
+  createSeats,
+  deleteSeats,
+  createMissingSeats,
+};

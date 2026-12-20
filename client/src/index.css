@@ -15,3 +15,15 @@ button { cursor: pointer; }
 .description { white-space: pre-wrap; }
 .actions { display: flex; gap: 1rem; align-items: center; }
 .error, .danger { color: #b91c1c; }
+
+/* Seat map */
+.legend { display: flex; flex-wrap: wrap; gap: 1rem; padding: 0; list-style: none; }
+.seat-grid { overflow-x: auto; padding: 4px; }
+.seat-row { display: flex; gap: 4px; margin-bottom: 4px; }
+.row-name { flex: 0 0 1.5rem; align-self: center; font-weight: 700; }
+.seat { flex: 0 0 2.25rem; display: inline-grid; place-items: center; width: 2.25rem; height: 2.25rem; padding: 0; border: 1px solid #4b5563; border-radius: 4px; color: #111827; }
+.seat:disabled { cursor: not-allowed; }
+.seat.available { background: #bbf7d0; }
+.seat.mine { background: #1d4ed8; color: #fff; }
+.seat.held { background: #fde68a; }
+.seat.booked { background: #d1d5db; }

@@ -4,16 +4,19 @@ process.env.NODE_ENV = 'test';
 
 const os = require('os');
 const mongoose = require('mongoose');
-const { MongoMemoryServer } = require('mongodb-memory-server');
 const User = require('../src/models/User');
-
-let mongo;
+const Event = require('../src/models/Event');
+const Seat = require('../src/models/Seat');
 
 beforeAll(async () => {
-  mongo = await MongoMemoryServer.create();
-  // The MongoDB driver loads "os" with import(), which Jest blocks, so we pass it in.
-  await mongoose.connect(mongo.getUri(), { runtimeAdapters: { os } });
-  await User.init(); // wait for the unique email index to be built
+  await mongoose.connect(process.env.TEST_MONGO_URI, {
+    // Test files run in parallel, so each Jest worker gets its own database.
+    dbName: `test-${process.env.JEST_WORKER_ID}`,
+    // The MongoDB driver loads "os" with import(), which Jest blocks, so we pass it in.
+    runtimeAdapters: { os },
+  });
+  // Wait for the indexes to be built.
+  await Promise.all([User.init(), Event.init(), Seat.init()]);
 });
 
 afterEach(async () => {
@@ -22,7 +25,4 @@ afterEach(async () => {
   }
 });
 
-afterAll(async () => {
-  await mongoose.disconnect();
-  if (mongo) await mongo.stop();
-});
+afterAll(() => mongoose.disconnect());

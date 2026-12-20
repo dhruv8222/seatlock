@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { api } from '../api.js';
+import SeatMap from '../components/SeatMap.jsx';
 import { useAuth } from '../context/AuthContext.jsx';
 import { formatDate, formatPrice } from '../format.js';
 
@@ -10,6 +11,7 @@ export default function EventDetail() {
   const navigate = useNavigate();
   const [event, setEvent] = useState(null);
   const [error, setError] = useState('');
+  const [deleteError, setDeleteError] = useState('');
 
   useEffect(() => {
     api(`/events/${id}`)
@@ -23,7 +25,7 @@ export default function EventDetail() {
       await api(`/events/${id}`, { method: 'DELETE' });
       navigate('/');
     } catch (err) {
-      setError(err.message);
+      setDeleteError(err.message);
     }
   }
 
@@ -45,6 +47,8 @@ export default function EventDetail() {
           <button type="button" className="danger" onClick={handleDelete}>Delete</button>
         </div>
       )}
+      {deleteError && <p className="error" role="alert">{deleteError}</p>}
+      <SeatMap eventId={id} />
     </>
   );
 }

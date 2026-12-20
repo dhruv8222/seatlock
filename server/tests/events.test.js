@@ -28,9 +28,9 @@ describe('public access', () => {
     expect(res.body.event.organizer).toEqual({ _id: String(user._id), name: 'organizer' });
   });
 
-  test('returns 404 for an unknown id and 400 for an invalid one', async () => {
+  test('returns 404 for an unknown or badly formed id', async () => {
     await request(app).get(`/api/events/${new mongoose.Types.ObjectId()}`).expect(404);
-    await request(app).get('/api/events/not-an-id').expect(400);
+    await request(app).get('/api/events/not-an-id').expect(404);
   });
 });
 
@@ -82,6 +82,9 @@ test.each([
   ['negative price', { pricePaise: -1 }],
   ['decimal price', { pricePaise: 99.5 }],
   ['zero rows', { rows: 0 }],
+  ['too many rows', { rows: 27 }],
+  ['decimal rows', { rows: 2.5 }],
+  ['zero seats per row', { seatsPerRow: 0 }],
   ['too many seats per row', { seatsPerRow: 51 }],
 ])('rejects an event with %s', async (_, change) => {
   const { agent } = await loginAs('organizer');

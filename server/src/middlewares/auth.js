@@ -3,22 +3,30 @@ const User = require('../models/User');
 const { jwtSecret } = require('../config/env');
 const { AppError } = require('./errorHandler');
 
-// 401: we don't know who you are.
-async function requireAuth(req, res, next) {
+// Returns the logged-in user, or null.
+async function findUserFromCookie(req) {
   let payload;
   try {
     payload = jwt.verify(req.cookies.token, jwtSecret);
   } catch {
     // Missing, expired or tampered token.
-    throw new AppError(401, 'Please log in');
+    return null;
   }
-
   // The token holds only the user id. Loading the user here means
   // role changes and deleted accounts take effect immediately.
-  const user = await User.findById(payload.userId);
-  if (!user) throw new AppError(401, 'Please log in');
+  return User.findById(payload.userId);
+}
 
-  req.user = user;
+// 401: we don't know who you are.
+async function requireAuth(req, res, next) {
+  req.user = await findUserFromCookie(req);
+  if (!req.user) throw new AppError(401, 'Please log in');
+  next();
+}
+
+// For public pages that show a bit more when you are logged in.
+async function optionalAuth(req, res, next) {
+  req.user = await findUserFromCookie(req);
   next();
 }
 
@@ -32,4 +40,4 @@ function requireRole(...roles) {
   };
 }
 
-module.exports = { requireAuth, requireRole };
+module.exports = { requireAuth, optionalAuth, requireRole };
