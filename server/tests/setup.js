@@ -4,9 +4,7 @@ process.env.NODE_ENV = 'test';
 
 const os = require('os');
 const mongoose = require('mongoose');
-const User = require('../src/models/User');
-const Event = require('../src/models/Event');
-const Seat = require('../src/models/Seat');
+require('../src/app'); // loads every model
 
 beforeAll(async () => {
   await mongoose.connect(process.env.TEST_MONGO_URI, {
@@ -16,7 +14,7 @@ beforeAll(async () => {
     runtimeAdapters: { os },
   });
   // Wait for the indexes to be built.
-  await Promise.all([User.init(), Event.init(), Seat.init()]);
+  await Promise.all(Object.values(mongoose.models).map((model) => model.init()));
 });
 
 afterEach(async () => {

@@ -7,6 +7,9 @@ import EventList from './pages/EventList.jsx';
 import EventDetail from './pages/EventDetail.jsx';
 import CreateEvent from './pages/CreateEvent.jsx';
 import EditEvent from './pages/EditEvent.jsx';
+import Checkout from './pages/Checkout.jsx';
+import BookingDetail from './pages/BookingDetail.jsx';
+import MyBookings from './pages/MyBookings.jsx';
 
 export default function App() {
   return (
@@ -21,6 +24,11 @@ export default function App() {
           <Route element={<ProtectedRoute role="organizer" />}>
             <Route path="/events/new" element={<CreateEvent />} />
             <Route path="/events/:id/edit" element={<EditEvent />} />
+          </Route>
+          <Route element={<ProtectedRoute />}>
+            <Route path="/checkout/:id" element={<Checkout />} />
+            <Route path="/bookings" element={<MyBookings />} />
+            <Route path="/bookings/:id" element={<BookingDetail />} />
           </Route>
           <Route path="*" element={<p>Page not found.</p>} />
         </Routes>

@@ -25,6 +25,7 @@ export default function Navbar() {
       )}
       {user && (
         <>
+          <Link to="/bookings">My bookings</Link>
           {user.role === 'organizer' && <Link to="/events/new">Create event</Link>}
           <span>{user.name}</span>
           <button type="button" onClick={handleLogout}>Log out</button>

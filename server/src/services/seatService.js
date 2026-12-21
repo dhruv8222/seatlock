@@ -1,4 +1,5 @@
 const mongoose = require('mongoose');
+const Booking = require('../models/Booking');
 const Event = require('../models/Event');
 const Seat = require('../models/Seat');
 const { AppError } = require('../middlewares/errorHandler');
@@ -108,16 +109,27 @@ async function undoHold(seat) {
 }
 
 async function releaseSeat(eventId, seatId, userId) {
-  const seat = await Seat.findOneAndUpdate(
-    { _id: seatId, event: eventId, status: 'held', heldBy: userId },
-    { $set: { status: 'available' }, $unset: { heldBy: 1, holdExpiresAt: 1 } }
-  );
-  if (seat) return;
+  // One transaction, so the seat and my pending booking change together.
+  await mongoose.connection.transaction(async (session) => {
+    const seat = await Seat.findOneAndUpdate(
+      { _id: seatId, event: eventId, status: 'held', heldBy: userId },
+      { $set: { status: 'available' }, $unset: { heldBy: 1, holdExpiresAt: 1 } },
+      { session }
+    );
+    if (!seat) {
+      if (!(await Seat.exists({ _id: seatId, event: eventId }).session(session))) {
+        throw new AppError(404, 'Seat not found');
+      }
+      throw new AppError(403, 'You are not holding this seat');
+    }
 
-  if (!(await Seat.exists({ _id: seatId, event: eventId }))) {
-    throw new AppError(404, 'Seat not found');
-  }
-  throw new AppError(403, 'You are not holding this seat');
+    // A pending booking with this seat can no longer be paid, so cancel it now.
+    await Booking.updateMany(
+      { user: userId, status: 'pending', seats: seatId },
+      { status: 'cancelled' },
+      { session }
+    );
+  });
 }
 
 // Runs on a timer in server.js. Only tidies the data: every query above
@@ -126,6 +138,10 @@ async function releaseExpiredHolds() {
   const result = await Seat.updateMany(
     { status: 'held', holdExpiresAt: { $lte: new Date() } },
     { $set: { status: 'available' }, $unset: { heldBy: 1, holdExpiresAt: 1 } }
+  );
+  await Booking.updateMany(
+    { status: 'pending', expiresAt: { $lte: new Date() } },
+    { status: 'expired' }
   );
   return result.modifiedCount;
 }
@@ -153,6 +169,8 @@ async function deleteSeats(eventId, session) {
   // If someone holds a seat after the check above, this delete conflicts with
   // their write. MongoDB then retries the transaction, and the check sees it.
   await Seat.deleteMany({ event: eventId }).session(session);
+  // Pending bookings point at the old seats, so they can't be paid any more.
+  await Booking.updateMany({ event: eventId, status: 'pending' }, { status: 'cancelled' }, { session });
 }
 
 // For events created before seats existed. Safe to run more than once.

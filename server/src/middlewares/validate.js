@@ -5,6 +5,7 @@ const { AppError } = require('./errorHandler');
 // Checking for real strings also blocks NoSQL injection like
 // { "email": { "$gt": "" } }.
 
+const OBJECT_ID_PATTERN = /^[a-f\d]{24}$/i;
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 function cleanString(value, field, { min = 0, max }) {
@@ -81,8 +82,38 @@ function validateEvent(req, res, next) {
   next();
 }
 
+function isObjectId(value) {
+  return typeof value === 'string' && OBJECT_ID_PATTERN.test(value);
+}
+
+// Only seat ids and the event. Any price sent by the client is dropped here.
+function validateCheckout(req, res, next) {
+  const { eventId, seatIds } = req.body || {};
+  if (!isObjectId(eventId)) throw new AppError(400, 'Event id is not valid');
+  if (!Array.isArray(seatIds) || seatIds.length < 1 || seatIds.length > 6) {
+    throw new AppError(400, 'Choose between 1 and 6 seats');
+  }
+  if (!seatIds.every(isObjectId)) throw new AppError(400, 'Seat ids are not valid');
+  if (new Set(seatIds.map((id) => id.toLowerCase())).size !== seatIds.length) {
+    throw new AppError(400, 'Each seat can only be listed once');
+  }
+  req.body = { eventId, seatIds };
+  next();
+}
+
+function validatePayment(req, res, next) {
+  const { outcome } = req.body || {};
+  if (outcome !== 'success' && outcome !== 'failure') {
+    throw new AppError(400, 'Outcome must be "success" or "failure"');
+  }
+  req.body = { outcome };
+  next();
+}
+
 module.exports = {
   validateRegister,
+  validateCheckout,
+  validatePayment,
   validateLogin,
   validateEvent,
   cleanString,

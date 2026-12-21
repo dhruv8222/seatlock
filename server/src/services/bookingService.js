@@ -1,0 +1,233 @@
+const crypto = require('crypto');
+const mongoose = require('mongoose');
+const Booking = require('../models/Booking');
+const Event = require('../models/Event');
+const Payment = require('../models/Payment');
+const Seat = require('../models/Seat');
+const { AppError } = require('../middlewares/errorHandler');
+
+const HOLDS_EXPIRED_MESSAGE =
+  'One or more of your holds expired, so nothing was booked. Please choose your seats again.';
+
+const INACTIVE_MESSAGES = {
+  expired: 'This booking has expired, so nothing was booked. Please choose your seats again.',
+  cancelled: 'This booking was cancelled because its seats changed. Please check out again.',
+};
+
+// What the client sees. Expects booking.event to be populated.
+function toBookingView(booking, now = new Date()) {
+  // A pending booking past its time counts as expired before cleanup runs.
+  const isExpired = booking.status === 'pending' && booking.expiresAt <= now;
+  const event = booking.event?.title ? booking.event : null; // null if deleted
+
+  const view = {
+    id: booking._id,
+    status: isExpired ? 'expired' : booking.status,
+    event: event && {
+      id: event._id,
+      title: event.title,
+      venue: event.venue,
+      startsAt: event.startsAt,
+    },
+    seatLabels: booking.seatLabels,
+    amountPaise: booking.amountPaise,
+    createdAt: booking.createdAt,
+    confirmedAt: booking.confirmedAt,
+  };
+  if (view.status === 'pending') view.expiresInMs = booking.expiresAt - now;
+  return view;
+}
+
+async function populateView(booking) {
+  await booking.populate('event', 'title venue startsAt');
+  return toBookingView(booking);
+}
+
+function sameSeats(a, b) {
+  const x = a.map(String).sort();
+  const y = b.map(String).sort();
+  return x.length === y.length && x.every((id, i) => id === y[i]);
+}
+
+// ---- Checkout ----
+
+// Two checkouts at the same moment both try to insert a pending booking.
+// The unique index makes one conflict, MongoDB retries its transaction,
+// and the retry finds and returns the other one's booking.
+async function checkout(userId, eventId, seatIds) {
+  let result;
+  await mongoose.connection.transaction(async (session) => {
+    const event = await Event.findById(eventId).session(session);
+    if (!event) throw new AppError(404, 'Event not found');
+    if (event.startsAt <= new Date()) throw new AppError(409, 'This event has already started');
+
+    // Every seat must be in this event, held by me and not expired.
+    // We only read the seats: checkout never extends a hold.
+    const now = new Date();
+    const seats = await Seat.find({
+      _id: { $in: seatIds },
+      event: eventId,
+      status: 'held',
+      heldBy: userId,
+      holdExpiresAt: { $gt: now },
+    })
+      .sort({ row: 1, number: 1 })
+      .session(session);
+
+    if (seats.length !== seatIds.length) {
+      const mine = new Set(seats.map((seat) => String(seat._id)));
+      const others = await Seat.find({
+        _id: { $in: seatIds.filter((id) => !mine.has(String(id))) },
+        event: eventId,
+      }).session(session);
+      const labels = others.map((seat) => seat.label).join(', ');
+      throw new AppError(
+        409,
+        labels
+          ? `You are not holding ${labels}. Please hold your seats again.`
+          : 'Some of those seats are not in this event'
+      );
+    }
+
+    const existing = await Booking.findOne({ user: userId, event: eventId, status: 'pending' })
+      .session(session);
+
+    // Same seats again: return the booking we already made.
+    if (existing && existing.expiresAt > now && sameSeats(existing.seats, seatIds)) {
+      result = { booking: existing, created: false };
+      return;
+    }
+    // Different seats: the old pending booking is replaced.
+    if (existing) {
+      existing.status = existing.expiresAt <= now ? 'expired' : 'cancelled';
+      await existing.save({ session });
+    }
+
+    const booking = new Booking({
+      user: userId,
+      event: eventId,
+      seats: seats.map((seat) => seat._id),
+      seatLabels: seats.map((seat) => seat.label),
+      // Calculated here from the event. The client never sends a price.
+      amountPaise: event.pricePaise * seats.length,
+      expiresAt: new Date(Math.min(...seats.map((seat) => seat.holdExpiresAt))),
+    });
+    await booking.save({ session });
+    await Payment.create(
+      [
+        {
+          booking: booking._id,
+          amountPaise: booking.amountPaise,
+          provider: 'simulated',
+          orderId: `sim_order_${crypto.randomUUID()}`,
+        },
+      ],
+      { session }
+    );
+    result = { booking, created: true };
+  });
+
+  return { booking: await populateView(result.booking), created: result.created };
+}
+
+// ---- Payment ----
+
+// Confirms a paid order. The simulated pay route uses it now, and the
+// Razorpay webhook will in stage 5. Safe to call more than once.
+async function confirmPayment(orderId, paymentId) {
+  let booking;
+  let holdsExpired = false;
+
+  try {
+    // All or nothing: seats, payment and booking change together.
+    // MongoDB may run this again after a conflict, so it starts fresh.
+    await mongoose.connection.transaction(async (session) => {
+      holdsExpired = false;
+      const payment = await Payment.findOne({ orderId }).session(session);
+      if (!payment) throw new AppError(404, 'Payment not found');
+
+      booking = await Booking.findById(payment.booking).session(session);
+      if (booking.status === 'confirmed') return; // paid already: same booking
+      if (booking.status !== 'pending') {
+        throw new AppError(409, INACTIVE_MESSAGES[booking.status]);
+      }
+
+      // Re-check every hold. If any seat no longer matches, fewer seats are
+      // updated, and throwing undoes the ones that were.
+      const now = new Date();
+      const seats = await Seat.updateMany(
+        {
+          _id: { $in: booking.seats },
+          event: booking.event,
+          status: 'held',
+          heldBy: booking.user,
+          holdExpiresAt: { $gt: now },
+        },
+        { $set: { status: 'booked', booking: booking._id }, $unset: { heldBy: 1, holdExpiresAt: 1 } },
+        { session }
+      );
+      if (seats.modifiedCount !== booking.seats.length) {
+        holdsExpired = true;
+        throw new AppError(409, HOLDS_EXPIRED_MESSAGE);
+      }
+
+      const paid = await Payment.updateOne(
+        { _id: payment._id, status: { $in: ['created', 'failed'] } },
+        { $set: { status: 'paid', paymentId } },
+        { session }
+      );
+      if (paid.modifiedCount !== 1) throw new AppError(409, 'This payment was already processed');
+
+      booking.status = 'confirmed';
+      booking.confirmedAt = now;
+      await booking.save({ session });
+    });
+  } catch (err) {
+    // The transaction was rolled back. Mark the booking expired on its own.
+    if (holdsExpired) {
+      await Booking.updateOne({ _id: booking._id, status: 'pending' }, { status: 'expired' });
+    }
+    throw err;
+  }
+
+  return populateView(booking);
+}
+
+// Simulated payment, for stage 3 only.
+async function simulatePayment(bookingId, userId, outcome) {
+  // Including user in the query means other people's bookings are "not found".
+  const booking = await Booking.findOne({ _id: bookingId, user: userId });
+  if (!booking) throw new AppError(404, 'Booking not found');
+  const payment = await Payment.findOne({ booking: booking._id });
+
+  if (outcome === 'failure') {
+    if (booking.status === 'confirmed') throw new AppError(409, 'This booking is already paid');
+    if (booking.status !== 'pending') throw new AppError(409, INACTIVE_MESSAGES[booking.status]);
+    // created or failed -> failed. A paid payment never matches.
+    await Payment.updateOne(
+      { _id: payment._id, status: { $in: ['created', 'failed'] } },
+      { status: 'failed' }
+    );
+    throw new AppError(402, 'Simulated payment failed. Your seats are still held, so you can try again.');
+  }
+
+  return confirmPayment(payment.orderId, `sim_pay_${crypto.randomUUID()}`);
+}
+
+// ---- Reading ----
+
+async function getMyBookings(userId) {
+  const bookings = await Booking.find({ user: userId, status: { $ne: 'cancelled' } })
+    .sort({ createdAt: -1 })
+    .populate('event', 'title venue startsAt');
+  const now = new Date();
+  return bookings.map((booking) => toBookingView(booking, now));
+}
+
+async function getBooking(bookingId, userId) {
+  const booking = await Booking.findOne({ _id: bookingId, user: userId });
+  if (!booking) throw new AppError(404, 'Booking not found');
+  return populateView(booking);
+}
+
+module.exports = { checkout, confirmPayment, simulatePayment, getMyBookings, getBooking };

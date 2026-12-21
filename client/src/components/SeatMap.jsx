@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { api } from '../api.js';
 import { useAuth } from '../context/AuthContext.jsx';
+import { formatTimeLeft } from '../format.js';
 
 // Each status has a colour (index.css), a symbol and a text label.
 const STATUS = {
@@ -15,13 +16,9 @@ function statusOf(seat) {
   return seat.heldByMe ? 'mine' : seat.status;
 }
 
-function formatTimeLeft(ms) {
-  const seconds = Math.max(0, Math.ceil(ms / 1000));
-  return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
-}
-
 export default function SeatMap({ eventId }) {
   const { user } = useAuth();
+  const navigate = useNavigate();
   const [seats, setSeats] = useState(null);
   const [message, setMessage] = useState('');
   const [busy, setBusy] = useState(false);
@@ -82,6 +79,22 @@ export default function SeatMap({ eventId }) {
     setBusy(false);
   }
 
+  async function handleCheckout() {
+    setBusy(true);
+    setMessage('');
+    try {
+      const data = await api('/bookings/checkout', {
+        method: 'POST',
+        body: { eventId, seatIds: myHolds.map((seat) => seat.id) },
+      });
+      navigate(`/checkout/${data.booking.id}`);
+    } catch (err) {
+      setMessage(err.message);
+      await loadSeats();
+      setBusy(false);
+    }
+  }
+
   if (!seats) return <p>{message || 'Loading seats...'}</p>;
   if (seats.length === 0) return <p>Seats are not available for this event yet.</p>;
 
@@ -136,6 +149,9 @@ export default function SeatMap({ eventId }) {
               <li key={seat.id}>Seat {seat.label}: {formatTimeLeft(seat.expiresAt - now)} left</li>
             ))}
           </ul>
+          <button type="button" disabled={busy} onClick={handleCheckout}>
+            Checkout ({myHolds.length} {myHolds.length === 1 ? 'seat' : 'seats'})
+          </button>
         </>
       )}
     </section>

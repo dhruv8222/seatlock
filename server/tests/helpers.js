@@ -28,4 +28,11 @@ function eventData(overrides = {}) {
   };
 }
 
-module.exports = { loginAs, eventData, PASSWORD };
+// Holds each seat and fails the test if any hold is refused.
+async function holdSeats(agent, eventId, seats) {
+  for (const seat of seats) {
+    await agent.post(`/api/events/${eventId}/seats/${seat._id}/hold`).expect(200);
+  }
+}
+
+module.exports = { loginAs, eventData, holdSeats, PASSWORD };

@@ -33,6 +33,14 @@ server/
 - From stage 2, business logic goes in src/services. Controllers only
   read the request, call a service and send the response.
 
+## Notes for stage 5 (Razorpay)
+- Keep one Razorpay order per booking (Payment.orderId). One order can
+  have several payment attempts, so a failed attempt does not need a
+  new order.
+- Replace the simulated POST /api/bookings/:id/pay route (marked TODO).
+  The webhook calls bookingService.confirmPayment, which is idempotent.
+- A payment can arrive after the holds expired: record it and refund it.
+
 ## Rules
 - Build only the stage I ask for, then stop.
 - No Redis, Docker, TypeScript or extra libraries without asking.
