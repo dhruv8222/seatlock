@@ -2,7 +2,9 @@ import { useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { api } from '../api.js';
 import SimulatedBanner from '../components/SimulatedBanner.jsx';
-import { formatDate, formatPrice, STATUS_TEXT } from '../format.js';
+import { EmptyState, Loading } from '../components/StatusMessage.jsx';
+import Ticket from '../components/Ticket.jsx';
+import { STATUS_TEXT } from '../format.js';
 
 export default function BookingDetail() {
   const { id } = useParams();
@@ -15,30 +17,50 @@ export default function BookingDetail() {
       .catch((err) => setError(err.message));
   }, [id]);
 
-  if (error) return <p className="error" role="alert">{error}</p>;
-  if (!booking) return <p>Loading...</p>;
+  if (error) {
+    return (
+      <EmptyState
+        icon="?"
+        title="We couldn't open this booking"
+        action={<Link to="/bookings" className="btn btn-primary">My bookings</Link>}
+      >
+        {error}
+      </EmptyState>
+    );
+  }
+  if (!booking) return <Loading label="Loading your booking..." />;
 
   const confirmed = booking.status === 'confirmed';
 
   return (
-    <>
-      <h1>{confirmed ? 'Booking confirmed' : `Booking: ${STATUS_TEXT[booking.status]}`}</h1>
-      {confirmed && <SimulatedBanner />}
-      {booking.event ? (
-        <p>
-          <strong>{booking.event.title}</strong><br />
-          {formatDate(booking.event.startsAt)} · {booking.event.venue}
-        </p>
+    <div className="narrow">
+      {confirmed ? (
+        <div className="success-header">
+          <span className="success-icon" aria-hidden="true">✓</span>
+          <div>
+            <h1>You're booked!</h1>
+            <p>Your seats are confirmed. Show this ticket at the venue.</p>
+          </div>
+        </div>
       ) : (
-        <p>This event was deleted.</p>
+        <div className="page-header">
+          <h1>Booking</h1>
+          <p>
+            Status: <span className={`badge ${booking.status}`}>{STATUS_TEXT[booking.status]}</span>
+          </p>
+        </div>
       )}
-      <p>Seats: {booking.seatLabels.join(', ')}</p>
-      <p>
-        {confirmed ? 'Paid (simulated)' : 'Total'}: {formatPrice(booking.amountPaise)}
-      </p>
-      <p>Booking ID: <code>{booking.id}</code></p>
-      {booking.status === 'pending' && <Link to={`/checkout/${booking.id}`}>Go to checkout</Link>}
-      <p><Link to="/bookings">All my bookings</Link></p>
-    </>
+
+      {confirmed && <SimulatedBanner />}
+      <Ticket booking={booking} />
+
+      <div className="button-row after-ticket">
+        {booking.status === 'pending' && (
+          <Link to={`/checkout/${booking.id}`} className="btn btn-primary">Go to checkout</Link>
+        )}
+        <Link to="/bookings" className="btn btn-secondary">My bookings</Link>
+        <Link to="/" className="btn btn-secondary">Browse events</Link>
+      </div>
+    </div>
   );
 }

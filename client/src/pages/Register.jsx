@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
+import { ErrorMessage } from '../components/StatusMessage.jsx';
 import { useAuth } from '../context/AuthContext.jsx';
 
 export default function Register() {
@@ -22,25 +23,29 @@ export default function Register() {
   }
 
   return (
-    <>
-      <h1>Sign up</h1>
-      <form onSubmit={handleSubmit}>
-        <label>
-          Name
+    <section className="card auth-card">
+      <h1>Create your account</h1>
+      <p className="lead">Book seats for college events in seconds.</p>
+
+      <form className="form" onSubmit={handleSubmit}>
+        <ErrorMessage>{error}</ErrorMessage>
+        <label className="field">
+          <span className="field-label">Name</span>
           <input autoComplete="name" value={name} onChange={(e) => setName(e.target.value)} maxLength={80} required />
         </label>
-        <label>
-          Email
+        <label className="field">
+          <span className="field-label">Email</span>
           <input type="email" autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} required />
         </label>
-        <label>
-          Password (at least 8 characters)
-          <input type="password" autoComplete="new-password" value={password} onChange={(e) => setPassword(e.target.value)} minLength={8} required />
+        <label className="field">
+          <span className="field-label">Password</span>
+          <input type="password" autoComplete="new-password" value={password} onChange={(e) => setPassword(e.target.value)} minLength={8} required aria-describedby="password-hint" />
+          <span className="field-hint" id="password-hint">At least 8 characters.</span>
         </label>
-        {error && <p className="error" role="alert">{error}</p>}
-        <button type="submit">Sign up</button>
+        <button type="submit" className="btn btn-primary btn-block">Sign up</button>
       </form>
-      <p>Already have an account? <Link to="/login">Log in</Link></p>
-    </>
+
+      <p className="form-footer">Already have an account? <Link to="/login">Log in</Link></p>
+    </section>
   );
 }

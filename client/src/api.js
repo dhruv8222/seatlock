@@ -12,7 +12,7 @@ export async function api(path, { method = 'GET', body } = {}) {
   // If the server is down, the reply may not be JSON.
   const data = await res.json().catch(() => null);
   if (!res.ok || !data) {
-    throw new Error(data?.message || 'Could not reach the server');
+    throw new Error(data?.message || "We couldn't reach SeatLock. Check your connection and try again.");
   }
   return data;
 }

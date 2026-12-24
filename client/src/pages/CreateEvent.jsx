@@ -11,9 +11,12 @@ export default function CreateEvent() {
   }
 
   return (
-    <>
-      <h1>Create event</h1>
+    <div className="narrow">
+      <div className="page-header">
+        <h1>Create event</h1>
+        <p>Seats are created from the rows and seats per row.</p>
+      </div>
       <EventForm submitLabel="Create event" onSubmit={handleCreate} />
-    </>
+    </div>
   );
 }

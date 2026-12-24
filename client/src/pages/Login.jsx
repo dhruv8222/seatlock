@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
+import { ErrorMessage } from '../components/StatusMessage.jsx';
 import { useAuth } from '../context/AuthContext.jsx';
 
 export default function Login() {
@@ -21,21 +22,24 @@ export default function Login() {
   }
 
   return (
-    <>
-      <h1>Log in</h1>
-      <form onSubmit={handleSubmit}>
-        <label>
-          Email
+    <section className="card auth-card">
+      <h1>Welcome back</h1>
+      <p className="lead">Log in to hold seats and see your tickets.</p>
+
+      <form className="form" onSubmit={handleSubmit}>
+        <ErrorMessage>{error}</ErrorMessage>
+        <label className="field">
+          <span className="field-label">Email</span>
           <input type="email" autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} required />
         </label>
-        <label>
-          Password
+        <label className="field">
+          <span className="field-label">Password</span>
           <input type="password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} required />
         </label>
-        {error && <p className="error" role="alert">{error}</p>}
-        <button type="submit">Log in</button>
+        <button type="submit" className="btn btn-primary btn-block">Log in</button>
       </form>
-      <p>New here? <Link to="/register">Sign up</Link></p>
-    </>
+
+      <p className="form-footer">New here? <Link to="/register">Create an account</Link></p>
+    </section>
   );
 }

@@ -1,6 +1,7 @@
-import { Routes, Route } from 'react-router-dom';
+import { Link, Routes, Route } from 'react-router-dom';
 import Navbar from './components/Navbar.jsx';
 import ProtectedRoute from './components/ProtectedRoute.jsx';
+import { EmptyState } from './components/StatusMessage.jsx';
 import Login from './pages/Login.jsx';
 import Register from './pages/Register.jsx';
 import EventList from './pages/EventList.jsx';
@@ -15,7 +16,7 @@ export default function App() {
   return (
     <>
       <Navbar />
-      <main>
+      <main className="container">
         <Routes>
           <Route path="/" element={<EventList />} />
           <Route path="/events/:id" element={<EventDetail />} />
@@ -30,7 +31,18 @@ export default function App() {
             <Route path="/bookings" element={<MyBookings />} />
             <Route path="/bookings/:id" element={<BookingDetail />} />
           </Route>
-          <Route path="*" element={<p>Page not found.</p>} />
+          <Route
+            path="*"
+            element={
+              <EmptyState
+                icon="?"
+                title="Page not found"
+                action={<Link to="/" className="btn btn-primary">Browse events</Link>}
+              >
+                The page you're looking for doesn't exist or has moved.
+              </EmptyState>
+            }
+          />
         </Routes>
       </main>
     </>

@@ -1,4 +1,4 @@
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, NavLink, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext.jsx';
 
 export default function Navbar() {
@@ -15,22 +15,38 @@ export default function Navbar() {
   }
 
   return (
-    <nav>
-      <Link to="/" className="brand">SeatLock</Link>
-      {!loading && !user && (
-        <>
-          <Link to="/login">Log in</Link>
-          <Link to="/register">Sign up</Link>
-        </>
-      )}
-      {user && (
-        <>
-          <Link to="/bookings">My bookings</Link>
-          {user.role === 'organizer' && <Link to="/events/new">Create event</Link>}
-          <span>{user.name}</span>
-          <button type="button" onClick={handleLogout}>Log out</button>
-        </>
-      )}
-    </nav>
+    <header className="site-header">
+      <nav className={`nav container ${user ? 'signed-in' : ''}`} aria-label="Main">
+        <Link to="/" className="logo">
+          <span className="logo-mark" aria-hidden="true">SL</span>
+          <span className="logo-text">SeatLock</span>
+        </Link>
+
+        <div className="nav-links">
+          {/* NavLink adds the "active" class to the current page's link. */}
+          <NavLink to="/" end>Events</NavLink>
+          {user && <NavLink to="/bookings">My bookings</NavLink>}
+          {user?.role === 'organizer' && <NavLink to="/events/new">Create event</NavLink>}
+        </div>
+
+        <div className="nav-user">
+          {!loading && !user && (
+            <>
+              <Link to="/login" className="btn btn-secondary btn-sm">Log in</Link>
+              <Link to="/register" className="btn btn-primary btn-sm">Sign up</Link>
+            </>
+          )}
+          {user && (
+            <>
+              <span className="user-name" title={user.name}>{user.name}</span>
+              <span className="role-tag">{user.role}</span>
+              <button type="button" className="btn btn-secondary btn-sm" onClick={handleLogout}>
+                Log out
+              </button>
+            </>
+          )}
+        </div>
+      </nav>
+    </header>
   );
 }

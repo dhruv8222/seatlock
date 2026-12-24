@@ -2,7 +2,9 @@ import { useCallback, useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { api } from '../api.js';
 import SimulatedBanner from '../components/SimulatedBanner.jsx';
-import { formatDate, formatPrice, formatTimeLeft, STATUS_TEXT } from '../format.js';
+import { EmptyState, ErrorMessage, Loading } from '../components/StatusMessage.jsx';
+import Ticket from '../components/Ticket.jsx';
+import { formatPrice, formatTimeLeft, STATUS_TEXT } from '../format.js';
 
 export default function Checkout() {
   const { id } = useParams();
@@ -55,43 +57,78 @@ export default function Checkout() {
     }
   }
 
-  if (!booking) return <p className="error" role="alert">{message || 'Loading...'}</p>;
+  if (!booking) {
+    if (!message) return <Loading label="Loading your booking..." />;
+    return (
+      <EmptyState
+        icon="?"
+        title="We couldn't open this booking"
+        action={<Link to="/bookings" className="btn btn-primary">My bookings</Link>}
+      >
+        {message}
+      </EmptyState>
+    );
+  }
 
   return (
     <>
-      <h1>Checkout</h1>
-      <SimulatedBanner />
-      {booking.event ? (
-        <p>
-          <strong>{booking.event.title}</strong><br />
-          {formatDate(booking.event.startsAt)} · {booking.event.venue}
-        </p>
-      ) : (
-        <p>This event was deleted.</p>
-      )}
-      <p>Seats: {booking.seatLabels.join(', ')}</p>
-      <p className="total">Total: {formatPrice(booking.amountPaise)}</p>
+      <div className="page-header">
+        <h1>Checkout</h1>
+        <p>Check your ticket, then complete the payment before your hold ends.</p>
+      </div>
 
-      <p className="error" role="alert">{message}</p>
+      <div className="checkout-layout">
+        <Ticket booking={booking} />
 
-      {isPending ? (
-        <>
-          <p>Your seats are held for <strong>{formatTimeLeft(booking.expiresAt - now)}</strong>.</p>
-          <div className="actions">
-            <button type="button" disabled={paying} onClick={() => pay('success')}>
-              {paying ? 'Paying...' : `Pay ${formatPrice(booking.amountPaise)} (simulated)`}
-            </button>
-            <button type="button" className="danger" disabled={paying} onClick={() => pay('failure')}>
-              Simulate failed payment
-            </button>
+        <aside className="card pay-panel" aria-labelledby="pay-heading">
+          <SimulatedBanner />
+          <h2 id="pay-heading">Payment</h2>
+
+          <div className="pay-total">
+            <span>Total</span>
+            <strong>{formatPrice(booking.amountPaise)}</strong>
           </div>
-        </>
-      ) : (
-        <p>
-          Status: <strong>{STATUS_TEXT[booking.status]}</strong>. Nothing was booked.{' '}
-          {booking.event && <Link to={`/events/${booking.event.id}`}>Choose seats again</Link>}
-        </p>
-      )}
+
+          <ErrorMessage>{message}</ErrorMessage>
+
+          {isPending ? (
+            <>
+              <div className="timer">
+                <span>Seats held for</span>
+                <span className="countdown">{formatTimeLeft(booking.expiresAt - now)}</span>
+              </div>
+              <button
+                type="button"
+                className="btn btn-primary btn-lg btn-block"
+                disabled={paying}
+                onClick={() => pay('success')}
+              >
+                {paying ? 'Paying...' : `Pay ${formatPrice(booking.amountPaise)} (simulated)`}
+              </button>
+              <button
+                type="button"
+                className="btn btn-danger btn-block"
+                disabled={paying}
+                onClick={() => pay('failure')}
+              >
+                Simulate failed payment
+              </button>
+            </>
+          ) : (
+            <>
+              <p>
+                Status: <span className={`badge ${booking.status}`}>{STATUS_TEXT[booking.status]}</span>
+              </p>
+              <p>Nothing was booked.</p>
+              {booking.event && (
+                <Link to={`/events/${booking.event.id}`} className="btn btn-primary btn-block">
+                  Choose seats again
+                </Link>
+              )}
+            </>
+          )}
+        </aside>
+      </div>
     </>
   );
 }

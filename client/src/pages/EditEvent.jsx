@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { api } from '../api.js';
 import EventForm from '../components/EventForm.jsx';
+import { ErrorMessage, Loading } from '../components/StatusMessage.jsx';
 
 export default function EditEvent() {
   const { id } = useParams();
@@ -20,13 +21,16 @@ export default function EditEvent() {
     navigate(`/events/${id}`);
   }
 
-  if (error) return <p className="error" role="alert">{error}</p>;
-  if (!event) return <p>Loading...</p>;
+  if (error) return <ErrorMessage>{error}</ErrorMessage>;
+  if (!event) return <Loading label="Loading event..." />;
 
   return (
-    <>
-      <h1>Edit event</h1>
+    <div className="narrow">
+      <div className="page-header">
+        <h1>Edit event</h1>
+        <p>Changing rows or seats per row is blocked while seats are held or booked.</p>
+      </div>
       <EventForm event={event} submitLabel="Save changes" onSubmit={handleUpdate} />
-    </>
+    </div>
   );
 }

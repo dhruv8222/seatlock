@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { api } from '../api.js';
 import SeatMap from '../components/SeatMap.jsx';
+import { EmptyState, ErrorMessage, Loading } from '../components/StatusMessage.jsx';
 import { useAuth } from '../context/AuthContext.jsx';
 import { formatDate, formatPrice } from '../format.js';
 
@@ -29,26 +30,46 @@ export default function EventDetail() {
     }
   }
 
-  if (error) return <p className="error" role="alert">{error}</p>;
-  if (!event) return <p>Loading...</p>;
+  if (error) {
+    return (
+      <EmptyState
+        icon="?"
+        title="We couldn't open this event"
+        action={<Link to="/" className="btn btn-primary">Browse events</Link>}
+      >
+        {error}
+      </EmptyState>
+    );
+  }
+  if (!event) return <Loading label="Loading event..." />;
 
   const isOwner = user?.role === 'organizer' && user.id === event.organizer?._id;
 
   return (
     <>
-      <h1>{event.title}</h1>
-      <p>{formatDate(event.startsAt)} · {event.venue}</p>
-      <p>{formatPrice(event.pricePaise)} per seat · {event.rows * event.seatsPerRow} seats</p>
-      <p className="description">{event.description}</p>
-      <p>Organized by {event.organizer?.name ?? 'Unknown'}</p>
-      {isOwner && (
-        <div className="actions">
-          <Link to={`/events/${id}/edit`}>Edit</Link>
-          <button type="button" className="danger" onClick={handleDelete}>Delete</button>
-        </div>
-      )}
-      {deleteError && <p className="error" role="alert">{deleteError}</p>}
-      <SeatMap eventId={id} />
+      <section className="card event-details">
+        <h1>{event.title}</h1>
+        <ul className="facts">
+          <li><span aria-hidden="true">📅</span> <strong>{formatDate(event.startsAt)}</strong></li>
+          <li><span aria-hidden="true">📍</span> {event.venue}</li>
+          <li>
+            <span aria-hidden="true">🎟</span> <strong>{formatPrice(event.pricePaise)}</strong> per seat ·{' '}
+            {event.rows * event.seatsPerRow} seats
+          </li>
+        </ul>
+        {event.description && <p className="description">{event.description}</p>}
+        <p className="muted">Organized by {event.organizer?.name ?? 'Unknown'}</p>
+
+        {isOwner && (
+          <div className="owner-actions">
+            <Link to={`/events/${id}/edit`} className="btn btn-secondary">Edit event</Link>
+            <button type="button" className="btn btn-danger" onClick={handleDelete}>Delete event</button>
+          </div>
+        )}
+        {deleteError && <div className="after-ticket"><ErrorMessage>{deleteError}</ErrorMessage></div>}
+      </section>
+
+      <SeatMap eventId={id} pricePaise={event.pricePaise} />
     </>
   );
 }

@@ -2,21 +2,23 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { api } from '../api.js';
 import { useAuth } from '../context/AuthContext.jsx';
-import { formatTimeLeft } from '../format.js';
+import { formatPrice, formatTimeLeft } from '../format.js';
+import { ErrorMessage, Loading } from './StatusMessage.jsx';
 
 // Each status has a colour (index.css), a symbol and a text label.
 const STATUS = {
   available: { text: 'Available', symbol: '' },
   mine: { text: 'Held by you', symbol: '✓' },
-  held: { text: 'On hold', symbol: '…' },
-  booked: { text: 'Booked', symbol: '×' },
+  held: { text: 'On hold', symbol: '⋯' },
+  booked: { text: 'Booked', symbol: '✕' },
 };
 
 function statusOf(seat) {
   return seat.heldByMe ? 'mine' : seat.status;
 }
 
-export default function SeatMap({ eventId }) {
+// pricePaise is only for the preview total. Checkout uses the server's amount.
+export default function SeatMap({ eventId, pricePaise }) {
   const { user } = useAuth();
   const navigate = useNavigate();
   const [seats, setSeats] = useState(null);
@@ -95,65 +97,120 @@ export default function SeatMap({ eventId }) {
     }
   }
 
-  if (!seats) return <p>{message || 'Loading seats...'}</p>;
-  if (seats.length === 0) return <p>Seats are not available for this event yet.</p>;
+  if (!seats) {
+    return (
+      <section className="card seatmap">
+        {message ? <ErrorMessage>{message}</ErrorMessage> : <Loading label="Loading seats..." />}
+      </section>
+    );
+  }
+
+  if (seats.length === 0) {
+    return (
+      <section className="card seatmap">
+        <p className="muted">Seats are not available for this event yet.</p>
+      </section>
+    );
+  }
 
   const rows = [...new Set(seats.map((seat) => seat.row))];
+  // The longest row. On phones the seats shrink to fit this many (index.css).
+  const columns = Math.max(...rows.map((row) => seats.filter((seat) => seat.row === row).length));
+  const showBar = myHolds.length > 0 || message;
 
   return (
-    <section>
-      <h2>Seats</h2>
-      {user ? (
-        <p>Click a seat to hold it for 5 minutes. Click it again to release it.</p>
-      ) : (
-        <p><Link to="/login">Log in</Link> to hold seats.</p>
-      )}
+    <>
+      <section className="card seatmap" aria-labelledby="seats-heading">
+        <div className="seatmap-head">
+          <h2 id="seats-heading">Choose your seats</h2>
+          {user ? (
+            <p className="muted">Select a seat to hold it for 5 minutes. Select it again to release it.</p>
+          ) : (
+            <p className="muted"><Link to="/login">Log in</Link> to hold seats.</p>
+          )}
+        </div>
 
-      <ul className="legend">
-        {Object.entries(STATUS).map(([key, { text, symbol }]) => (
-          <li key={key}><span className={`seat ${key}`}>{symbol}</span> {text}</li>
-        ))}
-      </ul>
+        <ul className="legend" aria-label="Seat key">
+          {Object.entries(STATUS).map(([key, { text, symbol }]) => (
+            <li key={key}>
+              <span className={`seat ${key}`} aria-hidden="true">{symbol}</span>
+              {text}
+            </li>
+          ))}
+        </ul>
 
-      <p className="error" role="alert">{message}</p>
-
-      <div className="seat-grid">
-        {rows.map((row) => (
-          <div key={row} className="seat-row">
-            <span className="row-name">{row}</span>
-            {seats.filter((seat) => seat.row === row).map((seat) => {
-              const status = statusOf(seat);
-              return (
-                <button
-                  key={seat.id}
-                  type="button"
-                  className={`seat ${status}`}
-                  aria-label={`Seat ${seat.label}, ${STATUS[status].text}`}
-                  title={`${seat.label}: ${STATUS[status].text}`}
-                  disabled={!user || busy || status === 'held' || status === 'booked'}
-                  onClick={() => handleClick(seat)}
-                >
-                  {STATUS[status].symbol || seat.number}
-                </button>
-              );
-            })}
-          </div>
-        ))}
-      </div>
-
-      {myHolds.length > 0 && (
-        <>
-          <h3>Your holds</h3>
-          <ul>
-            {myHolds.map((seat) => (
-              <li key={seat.id}>Seat {seat.label}: {formatTimeLeft(seat.expiresAt - now)} left</li>
+        {columns > 12 && (
+          <p className="scroll-hint">Scroll sideways to see every seat.</p>
+        )}
+        <div className="seat-scroll">
+          <div className="seat-plan" style={{ '--columns': columns }}>
+            <div className="stage" aria-hidden="true">Stage</div>
+            {rows.map((row) => (
+              <div key={row} className="seat-row">
+                <span className="row-name" aria-hidden="true">{row}</span>
+                {seats.filter((seat) => seat.row === row).map((seat) => {
+                  const status = statusOf(seat);
+                  return (
+                    <button
+                      key={seat.id}
+                      type="button"
+                      className={`seat ${status}`}
+                      aria-label={`Seat ${seat.label}, ${STATUS[status].text}`}
+                      title={`${seat.label}: ${STATUS[status].text}`}
+                      disabled={!user || busy || status === 'held' || status === 'booked'}
+                      onClick={() => handleClick(seat)}
+                    >
+                      {STATUS[status].symbol || seat.number}
+                    </button>
+                  );
+                })}
+                <span className="row-name" aria-hidden="true">{row}</span>
+              </div>
             ))}
-          </ul>
-          <button type="button" disabled={busy} onClick={handleCheckout}>
-            Checkout ({myHolds.length} {myHolds.length === 1 ? 'seat' : 'seats'})
-          </button>
+          </div>
+        </div>
+      </section>
+
+      {showBar && (
+        <>
+          <div className="hold-bar-spacer" />
+          <div className="hold-bar" role="region" aria-label="Your held seats">
+            <div className="container hold-bar-inner">
+              {message && (
+                <p className="alert alert-error hold-bar-message" role="alert">
+                  <span>{message}</span>
+                  <button type="button" onClick={() => setMessage('')}>Dismiss</button>
+                </p>
+              )}
+              {myHolds.length > 0 && (
+                <>
+                  <div className="hold-summary">
+                    <strong>
+                      {myHolds.length} {myHolds.length === 1 ? 'seat' : 'seats'}:{' '}
+                      {myHolds.map((seat) => seat.label).join(', ')}
+                    </strong>
+                    <span>
+                      {myHolds.length === 1 ? 'Hold ends in' : 'Next hold ends in'}{' '}
+                      <span className="countdown">{formatTimeLeft(nextExpiry - now)}</span>
+                    </span>
+                  </div>
+                  <div className="hold-total" aria-label="Total">
+                    {formatPrice(pricePaise * myHolds.length)}
+                  </div>
+                  <button
+                    type="button"
+                    className="btn btn-primary btn-lg"
+                    disabled={busy}
+                    onClick={handleCheckout}
+                  >
+                    Checkout ({myHolds.length} {myHolds.length === 1 ? 'seat' : 'seats'})
+                  </button>
+                </>
+              )}
+            </div>
+          </div>
         </>
       )}
-    </section>
+    </>
   );
 }
