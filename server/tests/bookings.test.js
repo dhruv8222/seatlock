@@ -161,11 +161,12 @@ describe('paying twice', () => {
       await Payment.deleteMany({});
       await Seat.updateMany({ event: eventId }, { $set: { status: 'available' }, $unset: { heldBy: 1, holdExpiresAt: 1, booking: 1 } });
       const booking = await holdAndCheckout(seats.slice(0, 2));
-      const { orderId } = await Payment.findOne({ booking: booking.id });
+      const { orderId, amountPaise } = await Payment.findOne({ booking: booking.id });
+      const paid = { amountPaise, currency: 'INR' };
 
       // Calls the service directly so the calls really overlap.
       const results = await Promise.all(
-        [1, 2, 3, 4, 5].map((n) => bookingService.confirmPayment(orderId, `pay_${round}_${n}`))
+        [1, 2, 3, 4, 5].map((n) => bookingService.confirmPayment(orderId, `pay_${round}_${n}`, paid))
       );
 
       for (const result of results) expect(result).toEqual(results[0]);

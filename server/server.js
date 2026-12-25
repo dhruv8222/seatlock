@@ -5,17 +5,21 @@ const { port } = require('./src/config/env');
 const mongoose = require('mongoose');
 const { releaseExpiredHolds } = require('./src/services/seatService');
 const { initSocket } = require('./src/realtime/socket');
+const { retryRefunds } = require('./src/services/refundService');
 
 // Other viewers see an expired hold become available when this runs.
 const CLEANUP_INTERVAL_MS = 15 * 1000;
 
 async function start() {
   await connectDB();
-  // Build every model's indexes before taking requests. The unique ones matter.
-  await Promise.all(Object.values(mongoose.models).map((model) => model.init()));
+  // Make the database's indexes match the schemas before taking requests:
+  // create new ones and drop old ones (stage 5 replaced the orderId index).
+  // The unique ones matter.
+  await Promise.all(Object.values(mongoose.models).map((model) => model.syncIndexes()));
 
   setInterval(() => {
     releaseExpiredHolds().catch((err) => console.error('Hold cleanup failed:', err.message));
+    retryRefunds().catch((err) => console.error('Refund retry failed:', err.message));
   }, CLEANUP_INTERVAL_MS);
 
   // Express and Socket.IO share one HTTP server, so they share one port.

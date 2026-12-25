@@ -1,7 +1,8 @@
 const express = require('express');
 const { checkout, listMyBookings, getBooking, pay } = require('../controllers/bookingController');
+const { createRazorpayOrder, verifyRazorpayPayment } = require('../controllers/paymentController');
 const { requireAuth } = require('../middlewares/auth');
-const { validateCheckout, validatePayment } = require('../middlewares/validate');
+const { validateCheckout, validatePayment, validateRazorpayVerify } = require('../middlewares/validate');
 
 const router = express.Router();
 
@@ -11,8 +12,11 @@ router.post('/checkout', validateCheckout, checkout);
 router.get('/mine', listMyBookings); // before /:id, or "mine" would be read as an id
 router.get('/:id', getBooking);
 
-// TODO(stage 5): replace this simulated payment route with Razorpay.
-// The Razorpay webhook should call bookingService.confirmPayment.
+// Razorpay: create (or reuse) the order, then verify Checkout's signature.
+router.post('/:id/razorpay-order', createRazorpayOrder);
+router.post('/:id/razorpay-verify', validateRazorpayVerify, verifyRazorpayPayment);
+
+// Simulated payment. Refused (404) for any booking that uses Razorpay.
 router.post('/:id/pay', validatePayment, pay);
 
 module.exports = router;

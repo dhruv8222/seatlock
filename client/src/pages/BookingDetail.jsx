@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { api } from '../api.js';
-import SimulatedBanner from '../components/SimulatedBanner.jsx';
+import PaymentModeBanner from '../components/PaymentModeBanner.jsx';
 import { EmptyState, Loading } from '../components/StatusMessage.jsx';
 import Ticket from '../components/Ticket.jsx';
 import { STATUS_TEXT } from '../format.js';
@@ -51,7 +51,7 @@ export default function BookingDetail() {
         </div>
       )}
 
-      {confirmed && <SimulatedBanner />}
+      {confirmed && <PaymentModeBanner />}
       <Ticket booking={booking} />
 
       <div className="button-row after-ticket">

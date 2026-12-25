@@ -6,9 +6,13 @@ const Payment = require('../models/Payment');
 const Seat = require('../models/Seat');
 const { AppError } = require('../middlewares/errorHandler');
 const { publishSeats } = require('../realtime/broadcast');
+const { markForRefund } = require('./refundService');
+const env = require('../config/env');
 
 const HOLDS_EXPIRED_MESSAGE =
   'One or more of your holds expired, so nothing was booked. Please choose your seats again.';
+const AMOUNT_MISMATCH_MESSAGE = 'The amount paid did not match this booking, so nothing was booked.';
+const REFUND_NOTE = ' Your payment will be refunded.';
 
 const INACTIVE_MESSAGES = {
   expired: 'This booking has expired, so nothing was booked. Please choose your seats again.',
@@ -114,13 +118,15 @@ async function checkout(userId, eventId, seatIds) {
       expiresAt: new Date(Math.min(...seats.map((seat) => seat.holdExpiresAt))),
     });
     await booking.save({ session });
+    // A Razorpay order is created later, when the user clicks Pay.
+    const provider = env.paymentProvider;
     await Payment.create(
       [
         {
           booking: booking._id,
           amountPaise: booking.amountPaise,
-          provider: 'simulated',
-          orderId: `sim_order_${crypto.randomUUID()}`,
+          provider,
+          orderId: provider === 'simulated' ? `sim_order_${crypto.randomUUID()}` : undefined,
         },
       ],
       { session }
@@ -133,11 +139,14 @@ async function checkout(userId, eventId, seatIds) {
 
 // ---- Payment ----
 
-// Confirms a paid order. The simulated pay route uses it now, and the
-// Razorpay webhook will in stage 5. Safe to call more than once.
-async function confirmPayment(orderId, paymentId) {
+// Confirms a paid order. Called by the simulated pay route, the Razorpay
+// verify route and the Razorpay webhook, so it must be safe to call more
+// than once and at the same time. `paid` is what the provider says was paid.
+async function confirmPayment(orderId, paymentId, paid) {
   let booking;
+  let payment;
   let holdsExpired = false;
+  let refundMessage = null; // set when money arrived but can't be used
   let confirmedNow = false; // false when it was already paid before
 
   try {
@@ -145,14 +154,25 @@ async function confirmPayment(orderId, paymentId) {
     // MongoDB may run this again after a conflict, so it starts fresh.
     await mongoose.connection.transaction(async (session) => {
       holdsExpired = false;
+      refundMessage = null;
       confirmedNow = false;
-      const payment = await Payment.findOne({ orderId }).session(session);
+      payment = await Payment.findOne({ orderId }).session(session);
       if (!payment) throw new AppError(404, 'Payment not found');
 
       booking = await Booking.findById(payment.booking).session(session);
       if (booking.status === 'confirmed') return; // paid already: same booking
+      if (payment.status !== 'created' && payment.status !== 'failed') {
+        throw new AppError(409, 'This payment was already processed');
+      }
+
+      // Never trust the amount: compare what was paid with what we saved.
+      if (paid.amountPaise !== payment.amountPaise || paid.currency !== payment.currency) {
+        refundMessage = AMOUNT_MISMATCH_MESSAGE;
+        throw new AppError(409, AMOUNT_MISMATCH_MESSAGE + REFUND_NOTE);
+      }
       if (booking.status !== 'pending') {
-        throw new AppError(409, INACTIVE_MESSAGES[booking.status]);
+        refundMessage = INACTIVE_MESSAGES[booking.status];
+        throw new AppError(409, refundMessage + REFUND_NOTE);
       }
 
       // Re-check every hold. If any seat no longer matches, fewer seats are
@@ -171,15 +191,16 @@ async function confirmPayment(orderId, paymentId) {
       );
       if (seats.modifiedCount !== booking.seats.length) {
         holdsExpired = true;
-        throw new AppError(409, HOLDS_EXPIRED_MESSAGE);
+        refundMessage = HOLDS_EXPIRED_MESSAGE;
+        throw new AppError(409, HOLDS_EXPIRED_MESSAGE + REFUND_NOTE);
       }
 
-      const paid = await Payment.updateOne(
+      const updated = await Payment.updateOne(
         { _id: payment._id, status: { $in: ['created', 'failed'] } },
         { $set: { status: 'paid', paymentId } },
         { session }
       );
-      if (paid.modifiedCount !== 1) throw new AppError(409, 'This payment was already processed');
+      if (updated.modifiedCount !== 1) throw new AppError(409, 'This payment was already processed');
 
       booking.status = 'confirmed';
       booking.confirmedAt = now;
@@ -187,10 +208,12 @@ async function confirmPayment(orderId, paymentId) {
       confirmedNow = true;
     });
   } catch (err) {
-    // The transaction was rolled back. Mark the booking expired on its own.
+    // The transaction was rolled back. These run on their own, after it.
     if (holdsExpired) {
       await Booking.updateOne({ _id: booking._id, status: 'pending' }, { status: 'expired' });
     }
+    // Money arrived for nothing: record it and refund it (only once).
+    if (refundMessage) await markForRefund(payment._id, paymentId);
     throw err;
   }
 
@@ -199,12 +222,14 @@ async function confirmPayment(orderId, paymentId) {
   return populateView(booking);
 }
 
-// Simulated payment, for stage 3 only.
+// Simulated payment: tests, CI, and running without Razorpay keys.
 async function simulatePayment(bookingId, userId, outcome) {
   // Including user in the query means other people's bookings are "not found".
   const booking = await Booking.findOne({ _id: bookingId, user: userId });
   if (!booking) throw new AppError(404, 'Booking not found');
   const payment = await Payment.findOne({ booking: booking._id });
+  // A Razorpay booking can only be paid through Razorpay, with a signature.
+  if (payment.provider !== 'simulated') throw new AppError(404, 'Route not found');
 
   if (outcome === 'failure') {
     if (booking.status === 'confirmed') throw new AppError(409, 'This booking is already paid');
@@ -217,7 +242,10 @@ async function simulatePayment(bookingId, userId, outcome) {
     throw new AppError(402, 'Simulated payment failed. Your seats are still held, so you can try again.');
   }
 
-  return confirmPayment(payment.orderId, `sim_pay_${crypto.randomUUID()}`);
+  return confirmPayment(payment.orderId, `sim_pay_${crypto.randomUUID()}`, {
+    amountPaise: payment.amountPaise,
+    currency: payment.currency,
+  });
 }
 
 // ---- Reading ----
@@ -236,4 +264,4 @@ async function getBooking(bookingId, userId) {
   return populateView(booking);
 }
 
-module.exports = { checkout, confirmPayment, simulatePayment, getMyBookings, getBooking };
+module.exports = { INACTIVE_MESSAGES, checkout, confirmPayment, simulatePayment, getMyBookings, getBooking };

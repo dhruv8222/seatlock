@@ -110,8 +110,26 @@ function validatePayment(req, res, next) {
   next();
 }
 
+// The three fields Razorpay Checkout gives the browser after paying.
+function validateRazorpayVerify(req, res, next) {
+  const body = req.body || {};
+  const fields = {
+    orderId: body.razorpay_order_id,
+    paymentId: body.razorpay_payment_id,
+    signature: body.razorpay_signature,
+  };
+  for (const value of Object.values(fields)) {
+    if (typeof value !== 'string' || value.length < 1 || value.length > 100) {
+      throw new AppError(400, 'Payment details are missing');
+    }
+  }
+  req.body = fields;
+  next();
+}
+
 module.exports = {
   validateRegister,
+  validateRazorpayVerify,
   validateCheckout,
   validatePayment,
   validateLogin,

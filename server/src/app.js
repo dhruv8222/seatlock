@@ -5,10 +5,14 @@ const authRoutes = require('./routes/authRoutes');
 const eventRoutes = require('./routes/eventRoutes');
 const bookingRoutes = require('./routes/bookingRoutes');
 const seatRoutes = require('./routes/seatRoutes');
+const paymentRoutes = require('./routes/paymentRoutes');
 const { notFound, errorHandler } = require('./middlewares/errorHandler');
 const { isProduction } = require('./config/env');
 
 const app = express();
+
+// Before express.json(): the webhook needs the raw body to check its signature.
+app.use('/api/payments', paymentRoutes);
 
 app.use(express.json());
 app.use(cookieParser());

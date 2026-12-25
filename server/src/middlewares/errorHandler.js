@@ -22,6 +22,9 @@ function errorHandler(err, req, res, next) {
     return res.status(404).json({ message: 'Not found' });
   }
 
+  // Our own errors have messages written for users, even a 502.
+  if (err instanceof AppError) return res.status(err.status).json({ message: err.message });
+
   const status = err.status || 500;
   if (status >= 500) {
     // Log the details for us, but never send them to the client.
