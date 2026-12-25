@@ -3,6 +3,7 @@ const Booking = require('../models/Booking');
 const Event = require('../models/Event');
 const Seat = require('../models/Seat');
 const { AppError } = require('../middlewares/errorHandler');
+const { publishSeats } = require('../realtime/broadcast');
 
 const HOLD_MS = 5 * 60 * 1000;
 const MAX_HOLDS = 6;
@@ -88,9 +89,12 @@ async function holdSeat(eventId, seatId, userId) {
   // claim and undoes its own.
   if ((await countActiveHolds(eventId, userId)) > MAX_HOLDS) {
     await undoHold(seat);
+    // Someone may have refetched while the seat was briefly held.
+    await publishSeats(eventId, [seat._id]);
     throw new AppError(409, LIMIT_MESSAGE);
   }
 
+  await publishSeats(eventId, [seat._id]);
   return toSeatView(seat, userId, new Date());
 }
 
@@ -130,19 +134,34 @@ async function releaseSeat(eventId, seatId, userId) {
       { session }
     );
   });
+  // After the commit: the transaction above may have run more than once.
+  await publishSeats(eventId, [seatId]);
 }
 
 // Runs on a timer in server.js. Only tidies the data: every query above
 // already treats an expired hold as available.
 async function releaseExpiredHolds() {
+  const now = new Date();
+  const expiredFilter = { status: 'held', holdExpiresAt: { $lte: now } };
+  // Find the seats first, so we know which events to tell.
+  const expired = await Seat.find(expiredFilter).select('event').lean();
+
+  // The filter is applied again, so a seat someone re-held since is skipped.
   const result = await Seat.updateMany(
-    { status: 'held', holdExpiresAt: { $lte: new Date() } },
+    { ...expiredFilter, _id: { $in: expired.map((seat) => seat._id) } },
     { $set: { status: 'available' }, $unset: { heldBy: 1, holdExpiresAt: 1 } }
   );
-  await Booking.updateMany(
-    { status: 'pending', expiresAt: { $lte: new Date() } },
-    { status: 'expired' }
-  );
+  await Booking.updateMany({ status: 'pending', expiresAt: { $lte: now } }, { status: 'expired' });
+
+  // One message per event. publishSeats reads the seats again, so it sends
+  // their real status even if one was re-held a moment ago.
+  const byEvent = new Map();
+  for (const seat of expired) {
+    const key = String(seat.event);
+    byEvent.set(key, [...(byEvent.get(key) ?? []), seat._id]);
+  }
+  for (const [eventId, seatIds] of byEvent) await publishSeats(eventId, seatIds);
+
   return result.modifiedCount;
 }
 

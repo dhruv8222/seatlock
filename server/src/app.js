@@ -1,3 +1,4 @@
+const path = require('path');
 const express = require('express');
 const cookieParser = require('cookie-parser');
 const authRoutes = require('./routes/authRoutes');
@@ -5,6 +6,7 @@ const eventRoutes = require('./routes/eventRoutes');
 const bookingRoutes = require('./routes/bookingRoutes');
 const seatRoutes = require('./routes/seatRoutes');
 const { notFound, errorHandler } = require('./middlewares/errorHandler');
+const { isProduction } = require('./config/env');
 
 const app = express();
 
@@ -15,6 +17,15 @@ app.use('/api/auth', authRoutes);
 app.use('/api/events', eventRoutes);
 app.use('/api/events/:eventId/seats', seatRoutes);
 app.use('/api/bookings', bookingRoutes);
+
+// In production, Express also serves the built React app (npm run build in
+// /client), so the site, the API and Socket.IO all use one domain and port.
+if (isProduction) {
+  const dist = path.join(__dirname, '../../client/dist');
+  app.use(express.static(dist));
+  // Any other page that isn't /api is a React route: send index.html.
+  app.get(/^(?!\/api(\/|$)).*/, (req, res) => res.sendFile(path.join(dist, 'index.html')));
+}
 
 // These go last. Express 5 also sends errors from async handlers here,
 // so controllers don't need try/catch.

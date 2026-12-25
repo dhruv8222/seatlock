@@ -3,6 +3,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import { api } from '../api.js';
 import { useAuth } from '../context/AuthContext.jsx';
 import { formatPrice, formatTimeLeft } from '../format.js';
+import { useLiveSeats } from '../useLiveSeats.js';
 import { ErrorMessage, Loading } from './StatusMessage.jsx';
 
 // Each status has a colour (index.css), a symbol and a text label.
@@ -17,6 +18,26 @@ function statusOf(seat) {
   return seat.heldByMe ? 'mine' : seat.status;
 }
 
+// Applies a live update. Messages never say who holds a seat, so "held by
+// me" is worked out here: my seat stays mine while it is still held, and
+// stops being mine once it is available or booked. Any other held seat is
+// someone else's (or mine in another tab, until this tab refetches).
+function applyUpdate(seats, updates) {
+  const byId = new Map(updates.map((update) => [update.id, update.status]));
+  return seats.map((seat) => {
+    const status = byId.get(seat.id);
+    if (!status) return seat;
+    if (seat.heldByMe && status === 'held') return seat;
+    return { id: seat.id, label: seat.label, row: seat.row, number: seat.number, status, heldByMe: false };
+  });
+}
+
+const LIVE_TEXT = {
+  connecting: 'Connecting…',
+  live: 'Live',
+  reconnecting: 'Reconnecting…',
+};
+
 // pricePaise is only for the preview total. Checkout uses the server's amount.
 export default function SeatMap({ eventId, pricePaise }) {
   const { user } = useAuth();
@@ -25,6 +46,7 @@ export default function SeatMap({ eventId, pricePaise }) {
   const [message, setMessage] = useState('');
   const [busy, setBusy] = useState(false);
   const [now, setNow] = useState(Date.now());
+  const [deleted, setDeleted] = useState(false);
   const latestLoad = useRef(0);
 
   const loadSeats = useCallback(async () => {
@@ -46,9 +68,17 @@ export default function SeatMap({ eventId, pricePaise }) {
   }, [eventId]);
 
   // Load again when the user logs in or out, because "held by you" changes.
+  // This also makes the map work if the live connection never comes up.
   useEffect(() => {
     loadSeats();
   }, [loadSeats, user?.id]);
+
+  const live = useLiveSeats(eventId, user?.id, {
+    onJoined: loadSeats, // after every (re)connect, refetch the full map
+    onUpdate: (updates) => setSeats((current) => current && applyUpdate(current, updates)),
+    onReset: loadSeats, // the layout changed, so every seat is new
+    onDeleted: () => setDeleted(true),
+  });
 
   const myHolds = seats?.filter((seat) => seat.heldByMe) ?? [];
   const nextExpiry = myHolds.length ? Math.min(...myHolds.map((seat) => seat.expiresAt)) : null;
@@ -97,6 +127,17 @@ export default function SeatMap({ eventId, pricePaise }) {
     }
   }
 
+  if (deleted) {
+    return (
+      <section className="card seatmap">
+        <p className="alert alert-error" role="alert">
+          This event was deleted, so its seats can no longer be booked.{' '}
+          <Link to="/">Browse events</Link>
+        </p>
+      </section>
+    );
+  }
+
   if (!seats) {
     return (
       <section className="card seatmap">
@@ -122,7 +163,13 @@ export default function SeatMap({ eventId, pricePaise }) {
     <>
       <section className="card seatmap" aria-labelledby="seats-heading">
         <div className="seatmap-head">
-          <h2 id="seats-heading">Choose your seats</h2>
+          <div className="seatmap-title">
+            <h2 id="seats-heading">Choose your seats</h2>
+            <span className={`live-status ${live}`} role="status">
+              <span className="live-dot" aria-hidden="true" />
+              {LIVE_TEXT[live]}
+            </span>
+          </div>
           {user ? (
             <p className="muted">Select a seat to hold it for 5 minutes. Select it again to release it.</p>
           ) : (

@@ -22,6 +22,7 @@ server/
     db/db.js        # MongoDB connection
     controllers/    # handle request and response only
     services/       # business logic, added from stage 2
+    realtime/       # Socket.IO setup and broadcasts, added in stage 4
     middlewares/
     models/
     routes/
@@ -32,6 +33,9 @@ server/
 ```
 - From stage 2, business logic goes in src/services. Controllers only
   read the request, call a service and send the response.
+- From stage 4, services broadcast seat changes only after the database
+  change commits, never inside a transaction callback. Messages carry
+  seat id and status only, never who holds a seat.
 
 ## Notes for stage 5 (Razorpay)
 - Keep one Razorpay order per booking (Payment.orderId). One order can

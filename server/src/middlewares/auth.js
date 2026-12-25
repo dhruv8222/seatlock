@@ -40,4 +40,4 @@ function requireRole(...roles) {
   };
 }
 
-module.exports = { requireAuth, optionalAuth, requireRole };
+module.exports = { findUserFromCookie, requireAuth, optionalAuth, requireRole };

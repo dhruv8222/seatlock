@@ -2,6 +2,7 @@ const mongoose = require('mongoose');
 const Event = require('../models/Event');
 const { createSeats, deleteSeats } = require('./seatService');
 const { AppError } = require('../middlewares/errorHandler');
+const { publishSeatsReset, publishEventDeleted } = require('../realtime/broadcast');
 
 // Shared by update and delete: the event must exist and belong to this user.
 async function findOwnedEvent(eventId, userId, session) {
@@ -42,10 +43,11 @@ async function createEvent(data, organizerId) {
 
 async function updateEvent(eventId, data, userId) {
   let event;
+  let layoutChanged = false;
   await mongoose.connection.transaction(async (session) => {
     event = await findOwnedEvent(eventId, userId, session);
     event.set(data);
-    const layoutChanged = event.isModified('rows') || event.isModified('seatsPerRow');
+    layoutChanged = event.isModified('rows') || event.isModified('seatsPerRow');
     await event.save({ session });
 
     if (layoutChanged) {
@@ -53,6 +55,8 @@ async function updateEvent(eventId, data, userId) {
       await createSeats(event, session);
     }
   });
+  // After the commit. The seat ids are all new, so clients refetch.
+  if (layoutChanged) publishSeatsReset(eventId);
   return event;
 }
 
@@ -62,6 +66,7 @@ async function deleteEvent(eventId, userId) {
     await deleteSeats(eventId, session); // throws 409 if any seat is in use
     await event.deleteOne({ session });
   });
+  publishEventDeleted(eventId);
 }
 
 module.exports = { listUpcomingEvents, getEvent, createEvent, updateEvent, deleteEvent };

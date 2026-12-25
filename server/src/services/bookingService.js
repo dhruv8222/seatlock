@@ -5,6 +5,7 @@ const Event = require('../models/Event');
 const Payment = require('../models/Payment');
 const Seat = require('../models/Seat');
 const { AppError } = require('../middlewares/errorHandler');
+const { publishSeats } = require('../realtime/broadcast');
 
 const HOLDS_EXPIRED_MESSAGE =
   'One or more of your holds expired, so nothing was booked. Please choose your seats again.';
@@ -137,12 +138,14 @@ async function checkout(userId, eventId, seatIds) {
 async function confirmPayment(orderId, paymentId) {
   let booking;
   let holdsExpired = false;
+  let confirmedNow = false; // false when it was already paid before
 
   try {
     // All or nothing: seats, payment and booking change together.
     // MongoDB may run this again after a conflict, so it starts fresh.
     await mongoose.connection.transaction(async (session) => {
       holdsExpired = false;
+      confirmedNow = false;
       const payment = await Payment.findOne({ orderId }).session(session);
       if (!payment) throw new AppError(404, 'Payment not found');
 
@@ -181,6 +184,7 @@ async function confirmPayment(orderId, paymentId) {
       booking.status = 'confirmed';
       booking.confirmedAt = now;
       await booking.save({ session });
+      confirmedNow = true;
     });
   } catch (err) {
     // The transaction was rolled back. Mark the booking expired on its own.
@@ -190,6 +194,8 @@ async function confirmPayment(orderId, paymentId) {
     throw err;
   }
 
+  // Committed. Tell everyone watching that these seats are now booked.
+  if (confirmedNow) await publishSeats(booking.event, booking.seats);
   return populateView(booking);
 }
 
