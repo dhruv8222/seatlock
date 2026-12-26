@@ -3,6 +3,7 @@ const jwt = require('jsonwebtoken');
 const User = require('../models/User');
 const { jwtSecret, isProduction } = require('../config/env');
 const { AppError } = require('../middlewares/errorHandler');
+const { registerUser, toPublicUser } = require('../services/authService');
 
 const SEVEN_DAYS_IN_SECONDS = 7 * 24 * 60 * 60;
 
@@ -12,19 +13,9 @@ const cookieOptions = {
   secure: isProduction, // HTTPS only in production
 };
 
-// Choose exactly which fields the client sees.
-function publicUser(user) {
-  return { id: user._id, name: user.name, email: user.email, role: user.role };
-}
-
 async function register(req, res) {
-  const { name, email, password } = req.body;
-  const passwordHash = await bcrypt.hash(password, 10);
-
-  // Role is hardcoded. A duplicate email is rejected by the unique index,
-  // which stays correct even if two requests arrive at the same moment.
-  const user = await User.create({ name, email, passwordHash, role: 'user' });
-  res.status(201).json({ user: publicUser(user) });
+  const user = await registerUser(req.body);
+  res.status(201).json({ user: await toPublicUser(user) });
 }
 
 async function login(req, res) {
@@ -38,7 +29,7 @@ async function login(req, res) {
 
   const token = jwt.sign({ userId: user._id }, jwtSecret, { expiresIn: SEVEN_DAYS_IN_SECONDS });
   res.cookie('token', token, { ...cookieOptions, maxAge: SEVEN_DAYS_IN_SECONDS * 1000 });
-  res.json({ user: publicUser(user) });
+  res.json({ user: await toPublicUser(user) });
 }
 
 function logout(req, res) {
@@ -46,8 +37,8 @@ function logout(req, res) {
   res.status(204).end();
 }
 
-function getCurrentUser(req, res) {
-  res.json({ user: publicUser(req.user) });
+async function getCurrentUser(req, res) {
+  res.json({ user: await toPublicUser(req.user) });
 }
 
 module.exports = { register, login, logout, getCurrentUser };

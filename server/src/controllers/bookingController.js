@@ -2,7 +2,7 @@ const bookingService = require('../services/bookingService');
 
 async function checkout(req, res) {
   const { eventId, seatIds } = req.body;
-  const { booking, created } = await bookingService.checkout(req.user._id, eventId, seatIds);
+  const { booking, created } = await bookingService.checkout(req.user, eventId, seatIds);
   res.status(created ? 201 : 200).json({ booking });
 }
 

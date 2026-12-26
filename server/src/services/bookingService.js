@@ -1,7 +1,6 @@
 const crypto = require('crypto');
 const mongoose = require('mongoose');
 const Booking = require('../models/Booking');
-const Event = require('../models/Event');
 const Payment = require('../models/Payment');
 const Seat = require('../models/Seat');
 const { AppError } = require('../middlewares/errorHandler');
@@ -9,6 +8,12 @@ const { publishSeats } = require('../realtime/broadcast');
 const { markForRefund } = require('./refundService');
 const env = require('../config/env');
 const { generateTicketCode } = require('../utils/ticketCode');
+const { viewerOf, findEventFor } = require('./eventAccess');
+const { assertEligible } = require('./eligibility');
+
+// The event of MY booking. Bookings are always found by owner first, so
+// this populate may skip the university filter (see universityScoped.js).
+const EVENT_SUMMARY = { path: 'event', select: 'title venue startsAt status', options: { allUniversities: true } };
 
 const HOLDS_EXPIRED_MESSAGE =
   'One or more of your holds expired, so nothing was booked. Please choose your seats again.';
@@ -48,7 +53,7 @@ function toBookingView(booking, now = new Date()) {
 }
 
 async function populateView(booking) {
-  await booking.populate('event', 'title venue startsAt');
+  await booking.populate(EVENT_SUMMARY);
   return toBookingView(booking);
 }
 
@@ -63,12 +68,14 @@ function sameSeats(a, b) {
 // Two checkouts at the same moment both try to insert a pending booking.
 // The unique index makes one conflict, MongoDB retries its transaction,
 // and the retry finds and returns the other one's booking.
-async function checkout(userId, eventId, seatIds) {
+async function checkout(user, eventId, seatIds) {
+  const userId = user._id;
   let result;
   await mongoose.connection.transaction(async (session) => {
-    const event = await Event.findById(eventId).session(session);
-    if (!event) throw new AppError(404, 'Event not found');
+    const event = await findEventFor(viewerOf(user), eventId, 'book', session);
     if (event.startsAt <= new Date()) throw new AppError(409, 'This event has already started');
+    // Again at checkout: registration may have closed since the hold.
+    await assertEligible(event, user, session);
 
     // Every seat must be in this event, held by me and not expired.
     // We only read the seats: checkout never extends a hold.
@@ -258,7 +265,7 @@ async function simulatePayment(bookingId, userId, outcome) {
 async function getMyBookings(userId) {
   const bookings = await Booking.find({ user: userId, status: { $ne: 'cancelled' } })
     .sort({ createdAt: -1 })
-    .populate('event', 'title venue startsAt');
+    .populate(EVENT_SUMMARY);
   const now = new Date();
   return bookings.map((booking) => toBookingView(booking, now));
 }

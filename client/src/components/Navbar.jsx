@@ -26,6 +26,7 @@ export default function Navbar() {
           {/* NavLink adds the "active" class to the current page's link. */}
           <NavLink to="/" end>Events</NavLink>
           {user && <NavLink to="/bookings">My bookings</NavLink>}
+          {user?.role === 'organizer' && <NavLink to="/my-events">My events</NavLink>}
           {user?.role === 'organizer' && <NavLink to="/events/new">Create event</NavLink>}
           {(user?.role === 'organizer' || user?.role === 'volunteer') && (
             <NavLink to="/check-in">Check-in</NavLink>

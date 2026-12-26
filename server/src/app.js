@@ -7,6 +7,8 @@ const bookingRoutes = require('./routes/bookingRoutes');
 const seatRoutes = require('./routes/seatRoutes');
 const paymentRoutes = require('./routes/paymentRoutes');
 const checkInRoutes = require('./routes/checkInRoutes');
+const universityRoutes = require('./routes/universityRoutes');
+const communityRoutes = require('./routes/communityRoutes');
 const { notFound, errorHandler } = require('./middlewares/errorHandler');
 const { isProduction } = require('./config/env');
 
@@ -19,6 +21,8 @@ app.use(express.json());
 app.use(cookieParser());
 
 app.use('/api/auth', authRoutes);
+app.use('/api/universities', universityRoutes);
+app.use('/api/communities', communityRoutes);
 app.use('/api/events', eventRoutes);
 app.use('/api/events/:eventId/seats', seatRoutes);
 app.use('/api/bookings', bookingRoutes);

@@ -130,7 +130,7 @@ describe('check-in', () => {
 
       // Calls the service directly so the ten calls really overlap.
       const results = await Promise.allSettled(
-        Array.from({ length: 10 }, () => checkInService.checkIn(eventId, booking.ticketCode, organizer.user._id))
+        Array.from({ length: 10 }, () => checkInService.checkIn(eventId, booking.ticketCode, organizer.user))
       );
 
       const succeeded = results.filter((r) => r.status === 'fulfilled');

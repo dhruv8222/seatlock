@@ -1,12 +1,12 @@
 const checkInService = require('../services/checkInService');
 
 async function listCheckInEvents(req, res) {
-  const events = await checkInService.listCheckInEvents(req.user._id);
+  const events = await checkInService.listCheckInEvents(req.user);
   res.json({ events });
 }
 
 async function checkIn(req, res) {
-  const result = await checkInService.checkIn(req.params.id, req.body.ticketCode, req.user._id);
+  const result = await checkInService.checkIn(req.params.id, req.body.ticketCode, req.user);
   res.json(result);
 }
 

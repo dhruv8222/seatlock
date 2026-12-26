@@ -8,6 +8,7 @@
     "dev": "node --watch server.js",
     "seed": "node scripts/seedOrganizer.js",
     "backfill:seats": "node scripts/backfillSeats.js",
+    "migrate:universities": "node scripts/migrateUniversities.js",
     "test": "jest"
   },
   "jest": {

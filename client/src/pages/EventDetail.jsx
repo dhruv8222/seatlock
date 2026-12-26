@@ -4,8 +4,22 @@ import { api } from '../api.js';
 import SeatMap from '../components/SeatMap.jsx';
 import VolunteerManager from '../components/VolunteerManager.jsx';
 import { EmptyState, ErrorMessage, Loading } from '../components/StatusMessage.jsx';
+import UniversityPicker from '../components/UniversityPicker.jsx';
 import { useAuth } from '../context/AuthContext.jsx';
-import { formatDate, formatPrice } from '../format.js';
+import { CATEGORY_TEXT, formatDate, formatPrice, OPEN_TO_TEXT } from '../format.js';
+import { getChosenUniversity } from '../universityChoice.js';
+
+// "Students only · Year 1, 2 · School of Law" in plain words.
+function eligibilityText(eligibility, schools = []) {
+  if (!eligibility) return OPEN_TO_TEXT.all;
+  const parts = [OPEN_TO_TEXT[eligibility.openTo] ?? OPEN_TO_TEXT.all];
+  if (eligibility.years?.length) parts.push(`Year ${eligibility.years.join(', ')}`);
+  if (eligibility.schools?.length) {
+    const names = eligibility.schools.map((code) => schools.find((s) => s.code === code)?.name ?? code);
+    parts.push(names.join(', '));
+  }
+  return parts.join(' · ');
+}
 
 export default function EventDetail() {
   const { id } = useParams();
@@ -14,12 +28,14 @@ export default function EventDetail() {
   const [event, setEvent] = useState(null);
   const [error, setError] = useState('');
   const [deleteError, setDeleteError] = useState('');
+  const [chosen, setChosen] = useState(getChosenUniversity);
 
   useEffect(() => {
+    setError('');
     api(`/events/${id}`)
       .then((data) => setEvent(data.event))
       .catch((err) => setError(err.message));
-  }, [id]);
+  }, [id, user?.id, chosen?.shortCode]);
 
   async function handleDelete() {
     if (!window.confirm('Delete this event? This cannot be undone.')) return;
@@ -31,6 +47,8 @@ export default function EventDetail() {
     }
   }
 
+  // A shared link opened by a visitor who hasn't chosen a university yet.
+  if (error && !user && !chosen) return <UniversityPicker onChosen={setChosen} />;
   if (error) {
     return (
       <EmptyState
@@ -49,6 +67,13 @@ export default function EventDetail() {
   return (
     <>
       <section className="card event-details">
+        {event.status !== 'published' && (
+          <p className={`alert ${event.status === 'cancelled' ? 'alert-error' : 'alert-warning'}`} role="status">
+            {event.status === 'cancelled'
+              ? 'This event was cancelled. Seats can no longer be booked.'
+              : 'Draft: only you can see this event. Publish it from Edit event.'}
+          </p>
+        )}
         <h1>{event.title}</h1>
         <ul className="facts">
           <li><span aria-hidden="true">📅</span> <strong>{formatDate(event.startsAt)}</strong></li>
@@ -58,8 +83,17 @@ export default function EventDetail() {
             {event.rows * event.seatsPerRow} seats
           </li>
         </ul>
+        <ul className="facts">
+          <li>{CATEGORY_TEXT[event.category] ?? 'Other'}</li>
+          <li>Open to: {eligibilityText(event.eligibility, user?.university?.schools)}</li>
+          {event.registrationOpensAt && <li>Registration opens {formatDate(event.registrationOpensAt)}</li>}
+          {event.registrationClosesAt && <li>Registration closes {formatDate(event.registrationClosesAt)}</li>}
+        </ul>
         {event.description && <p className="description">{event.description}</p>}
-        <p className="muted">Organized by {event.organizer?.name ?? 'Unknown'}</p>
+        <p className="muted">
+          Organized by {event.community?.name ?? event.organizer?.name ?? 'Unknown'}
+          {event.community && event.organizer?.name && ` (${event.organizer.name})`}
+        </p>
 
         {isOwner && (
           <div className="owner-actions">

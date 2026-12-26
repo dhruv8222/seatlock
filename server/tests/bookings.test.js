@@ -6,7 +6,7 @@ const Payment = require('../src/models/Payment');
 const Seat = require('../src/models/Seat');
 const bookingService = require('../src/services/bookingService');
 const seatService = require('../src/services/seatService');
-const { loginAs, eventData, holdSeats } = require('./helpers');
+const { loginAs, eventData, holdSeats, TEST_UNIVERSITY_ID } = require('./helpers');
 
 const PRICE = 19900;
 
@@ -87,7 +87,7 @@ describe('price', () => {
       .expect(201);
     expect(res.body.booking.amountPaise).toBe(3 * PRICE);
 
-    await Event.updateOne({ _id: eventId }, { pricePaise: 99900 });
+    await Event.updateOne({ _id: eventId, university: TEST_UNIVERSITY_ID }, { pricePaise: 99900 });
     const paid = await pay(me.agent, res.body.booking.id).expect(200);
     expect(paid.body.booking.amountPaise).toBe(3 * PRICE);
     expect((await Payment.findOne({ booking: res.body.booking.id })).amountPaise).toBe(3 * PRICE);
@@ -255,7 +255,7 @@ describe('checkout rules', () => {
     await holdSeats(me.agent, eventId, seats.slice(0, 2));
     const results = await Promise.all(
       Array.from({ length: 10 }, () =>
-        bookingService.checkout(me.user._id, eventId, ids(seats.slice(0, 2)))
+        bookingService.checkout(me.user, eventId, ids(seats.slice(0, 2)))
       )
     );
 

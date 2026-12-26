@@ -21,9 +21,16 @@ export function AuthProvider({ children }) {
     setUser(data.user);
   }
 
-  async function register(name, email, password) {
-    await api('/auth/register', { method: 'POST', body: { name, email, password } });
-    await login(email, password);
+  // details: name, email, password, universityId, roleType, school, year
+  async function register(details) {
+    await api('/auth/register', { method: 'POST', body: details });
+    await login(details.email, details.password);
+  }
+
+  // After something on the server changed me (e.g. I joined a community).
+  async function refreshUser() {
+    const data = await api('/auth/me');
+    setUser(data.user);
   }
 
   async function logout() {
@@ -32,7 +39,7 @@ export function AuthProvider({ children }) {
   }
 
   return (
-    <AuthContext.Provider value={{ user, loading, login, register, logout }}>
+    <AuthContext.Provider value={{ user, loading, login, register, logout, refreshUser }}>
       {children}
     </AuthContext.Provider>
   );

@@ -2,7 +2,7 @@ const mongoose = require('mongoose');
 const request = require('supertest');
 const app = require('../src/app');
 const Event = require('../src/models/Event');
-const { loginAs, eventData } = require('./helpers');
+const { loginAs, eventData, TEST_UNIVERSITY_ID } = require('./helpers');
 
 const HOUR = 60 * 60 * 1000;
 
@@ -11,20 +11,20 @@ describe('public access', () => {
     const { user } = await loginAs('organizer');
     const at = (ms) => new Date(Date.now() + ms);
     await Event.create([
-      { ...eventData({ title: 'Later', startsAt: at(48 * HOUR) }), organizer: user._id },
-      { ...eventData({ title: 'Sooner', startsAt: at(HOUR) }), organizer: user._id },
-      { ...eventData({ title: 'Past', startsAt: at(-HOUR) }), organizer: user._id },
+      { ...eventData({ title: 'Later', startsAt: at(48 * HOUR) }), organizer: user._id, university: TEST_UNIVERSITY_ID },
+      { ...eventData({ title: 'Sooner', startsAt: at(HOUR) }), organizer: user._id, university: TEST_UNIVERSITY_ID },
+      { ...eventData({ title: 'Past', startsAt: at(-HOUR) }), organizer: user._id, university: TEST_UNIVERSITY_ID },
     ]);
 
-    const res = await request(app).get('/api/events').expect(200);
+    const res = await request(app).get('/api/events').set('X-University', 'TU').expect(200);
     expect(res.body.events.map((e) => e.title)).toEqual(['Sooner', 'Later']);
   });
 
   test('anyone can view an event, without seeing the organizer email', async () => {
     const { user } = await loginAs('organizer');
-    const event = await Event.create({ ...eventData(), organizer: user._id });
+    const event = await Event.create({ ...eventData(), organizer: user._id, university: TEST_UNIVERSITY_ID });
 
-    const res = await request(app).get(`/api/events/${event._id}`).expect(200);
+    const res = await request(app).get(`/api/events/${event._id}`).set('X-University', 'TU').expect(200);
     expect(res.body.event.organizer).toEqual({ _id: String(user._id), name: 'organizer' });
   });
 
@@ -54,14 +54,14 @@ describe('ownership', () => {
     expect(res.body.event.title).toBe('New title');
 
     await owner.agent.delete(`/api/events/${eventId}`).expect(204);
-    expect(await Event.findById(eventId)).toBeNull();
+    expect(await Event.findOne({ _id: eventId, university: TEST_UNIVERSITY_ID })).toBeNull();
   });
 
   test('another organizer cannot edit or delete', async () => {
     await other.agent.put(`/api/events/${eventId}`).send(eventData({ title: 'Hacked' })).expect(403);
     await other.agent.delete(`/api/events/${eventId}`).expect(403);
 
-    const event = await Event.findById(eventId);
+    const event = await Event.findOne({ _id: eventId, university: TEST_UNIVERSITY_ID });
     expect(event.title).toBe('Tech Fest');
   });
 

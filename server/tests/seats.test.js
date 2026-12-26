@@ -6,7 +6,7 @@ const Event = require('../src/models/Event');
 const Seat = require('../src/models/Seat');
 const User = require('../src/models/User');
 const seatService = require('../src/services/seatService');
-const { loginAs, eventData } = require('./helpers');
+const { loginAs, eventData, TEST_UNIVERSITY_ID } = require('./helpers');
 
 const MINUTE = 60 * 1000;
 
@@ -38,6 +38,7 @@ describe('holding a seat', () => {
         name: `User ${i}`,
         email: `user${i}@test.com`,
         passwordHash: 'not-used',
+        university: TEST_UNIVERSITY_ID,
       }))
     );
     const cookies = users.map(
@@ -95,7 +96,7 @@ describe('holding a seat', () => {
 
   test('seats cannot be held once the event has started', async () => {
     const { agent } = await loginAs('user');
-    await Event.updateOne({ _id: eventId }, { startsAt: new Date(Date.now() - 1000) });
+    await Event.updateOne({ _id: eventId, university: TEST_UNIVERSITY_ID }, { startsAt: new Date(Date.now() - 1000) });
     await agent.post(holdUrl(seats[0])).expect(409);
   });
 });
@@ -118,11 +119,11 @@ describe('limit of 6 holds', () => {
     for (let round = 0; round < 10; round++) {
       await Seat.updateMany({ event: eventId }, { status: 'available' });
       for (const seat of seats.slice(0, 5)) {
-        await seatService.holdSeat(eventId, seat._id, user._id);
+        await seatService.holdSeat(eventId, seat._id, user);
       }
 
       const results = await Promise.allSettled(
-        seats.slice(5).map((seat) => seatService.holdSeat(eventId, seat._id, user._id))
+        seats.slice(5).map((seat) => seatService.holdSeat(eventId, seat._id, user))
       );
 
       const held = await Seat.countDocuments({ event: eventId, heldBy: user._id, status: 'held' });
@@ -192,7 +193,7 @@ describe('seat map', () => {
     expect(mine.body.seats[0]).toMatchObject({ status: 'held', heldByMe: true });
 
     for (const client of [other.agent, request(app)]) {
-      const res = await client.get(seatsUrl()).expect(200);
+      const res = await client.get(seatsUrl()).set('X-University', 'TU').expect(200);
       expect(res.body.seats[0]).toEqual({
         id: String(seats[0]._id),
         label: 'A1',
@@ -260,7 +261,7 @@ describe('events and their seats', () => {
 
     await organizer.agent.delete(`/api/events/${eventId}`).expect(409);
     await update({ rows: 3 }).expect(409);
-    expect((await Event.findById(eventId)).rows).toBe(2); // rolled back
+    expect((await Event.findOne({ _id: eventId, university: TEST_UNIVERSITY_ID })).rows).toBe(2); // rolled back
     expect(await Seat.countDocuments({ event: eventId })).toBe(10);
 
     await update({ title: 'New title' }).expect(200);
@@ -292,6 +293,7 @@ describe('events and their seats', () => {
     const old = await Event.create({
       ...eventData({ rows: 1, seatsPerRow: 2 }),
       organizer: organizer.user._id,
+      university: TEST_UNIVERSITY_ID,
     });
 
     expect(await seatService.createMissingSeats()).toBe(1);

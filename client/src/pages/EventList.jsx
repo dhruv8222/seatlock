@@ -2,7 +2,10 @@ import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { api } from '../api.js';
 import { EmptyState, ErrorMessage, Loading } from '../components/StatusMessage.jsx';
-import { formatDate, formatPrice } from '../format.js';
+import UniversityPicker from '../components/UniversityPicker.jsx';
+import { useAuth } from '../context/AuthContext.jsx';
+import { CATEGORY_TEXT, formatDate, formatPrice } from '../format.js';
+import { forgetUniversity, getChosenUniversity } from '../universityChoice.js';
 
 function DateTag({ isoDate }) {
   const date = new Date(isoDate);
@@ -15,20 +18,53 @@ function DateTag({ isoDate }) {
 }
 
 export default function EventList() {
+  const { user, loading } = useAuth();
+  const [chosen, setChosen] = useState(getChosenUniversity);
   const [events, setEvents] = useState(null);
   const [error, setError] = useState('');
+  const university = user?.university ?? chosen;
 
   useEffect(() => {
+    if (loading || !university) return;
+    setEvents(null);
+    setError('');
     api('/events')
       .then((data) => setEvents(data.events))
-      .catch((err) => setError(err.message));
-  }, []);
+      .catch((err) => {
+        // The saved choice no longer exists on the server: ask again.
+        if (err.data?.reason === 'no_university') {
+          forgetUniversity();
+          setChosen(null);
+        } else {
+          setError(err.message);
+        }
+      });
+  }, [loading, user?.id, university?.shortCode]);
+
+  if (loading) return <Loading />;
+  // Logged-out visitors choose a university first.
+  if (!university) return <UniversityPicker onChosen={setChosen} />;
+
+  function changeUniversity() {
+    forgetUniversity();
+    setChosen(null);
+  }
 
   return (
     <>
       <div className="page-header">
-        <h1>Upcoming events</h1>
-        <p>Pick an event, choose your seats and book in a few taps.</p>
+        <h1>Upcoming events at {university.name}</h1>
+        <p>
+          Pick an event, choose your seats and book in a few taps.
+          {!user && (
+            <>
+              {' '}
+              <button type="button" className="link-button" onClick={changeUniversity}>
+                Change university
+              </button>
+            </>
+          )}
+        </p>
       </div>
 
       <ErrorMessage>{error}</ErrorMessage>
@@ -51,6 +87,10 @@ export default function EventList() {
                     <h2>{event.title}</h2>
                     <p className="event-meta">{formatDate(event.startsAt)}</p>
                     <p className="event-meta">{event.venue}</p>
+                    <p className="event-meta">
+                      {CATEGORY_TEXT[event.category] ?? 'Other'}
+                      {event.community && ` · ${event.community.name}`}
+                    </p>
                   </div>
                 </div>
                 <div className="event-card-bottom">

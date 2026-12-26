@@ -4,6 +4,7 @@ const bcrypt = require('bcrypt');
 const mongoose = require('mongoose');
 const connectDB = require('../src/db/db');
 const User = require('../src/models/User');
+const { ensureDefaults } = require('../src/services/migrationService');
 const { cleanString, cleanEmail, cleanNewPassword } = require('../src/middlewares/validate');
 
 async function seed() {
@@ -13,15 +14,28 @@ async function seed() {
 
   await connectDB();
 
+  // Every run: make sure the university exists and its school list matches
+  // src/config/universities.js (users on old codes are moved or cleared).
+  const { university, community, schoolCodes } = await ensureDefaults();
+  console.log(`${university.name}: ${university.schools.length} schools.`, schoolCodes);
+
   const existing = await User.findOne({ email });
   if (existing) {
-    console.log(`Nothing changed: that email already exists with role "${existing.role}".`);
+    console.log(`No organizer created: that email already exists with role "${existing.role}".`);
     return;
   }
 
   const passwordHash = await bcrypt.hash(password, 10);
-  await User.create({ name, email, passwordHash, role: 'organizer' });
-  console.log('Organizer created.');
+  await User.create({
+    name,
+    email,
+    passwordHash,
+    role: 'organizer',
+    university: university._id,
+    roleType: 'staff', // no school: we don't know it, and guessing would be wrong
+    communities: [community._id],
+  });
+  console.log(`Organizer created in ${university.name}, community "${community.name}".`);
 }
 
 seed()

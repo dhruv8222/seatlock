@@ -28,3 +28,29 @@ export const STATUS_TEXT = {
   expired: 'Expired',
   cancelled: 'Cancelled',
 };
+
+export const CATEGORY_TEXT = {
+  convocation: 'Convocation',
+  summit_conference: 'Summit / conference',
+  guest_lecture: 'Guest lecture',
+  workshop: 'Workshop',
+  seminar: 'Seminar',
+  meeting: 'Meeting',
+  cultural: 'Cultural',
+  social: 'Social',
+  music_night: 'Music night',
+  fest: 'Fest',
+  sports: 'Sports',
+  hackathon: 'Hackathon',
+  club_event: 'Club event',
+  orientation: 'Orientation',
+  other: 'Other',
+};
+
+export const OPEN_TO_TEXT = {
+  all: 'Everyone',
+  students: 'Students only',
+  faculty_staff: 'Faculty and staff only',
+};
+
+export const EVENT_STATUS_TEXT = { draft: 'Draft', published: 'Published', cancelled: 'Cancelled' };

@@ -1,4 +1,7 @@
 const { AppError } = require('./errorHandler');
+const { CATEGORIES, OPEN_TO, STATUSES } = require('../models/Event');
+const { ROLE_TYPES } = require('../models/User');
+const { COMMUNITY_TYPES, cleanName } = require('../models/Community');
 
 // Each validator replaces req.body with only the fields we expect.
 // Extra fields such as "role" or "organizer" are dropped here.
@@ -48,12 +51,31 @@ function cleanFutureDate(value, field) {
   return date;
 }
 
+function cleanChoice(value, field, choices) {
+  if (!choices.includes(value)) throw new AppError(400, `${field} must be one of: ${choices.join(', ')}`);
+  return value;
+}
+
+// Only checks the shape. authService checks the university and school exist.
 function validateRegister(req, res, next) {
   const body = req.body || {};
+  if (!isObjectId(body.universityId)) throw new AppError(400, 'Choose your university');
+  const roleType = cleanChoice(body.roleType, 'Role type', ROLE_TYPES);
+  const school = cleanString(body.school, 'School or department', { min: 1, max: 20 }).toUpperCase();
+  let year;
+  if (roleType === 'student') {
+    year = cleanInteger(body.year, 'Year', { min: 1, max: 6 });
+  } else if (body.year !== undefined && body.year !== null && body.year !== '') {
+    throw new AppError(400, 'Only students have a year');
+  }
   req.body = {
     name: cleanString(body.name, 'Name', { min: 1, max: 80 }),
     email: cleanEmail(body.email),
     password: cleanNewPassword(body.password),
+    universityId: body.universityId,
+    roleType,
+    school,
+    year,
   };
   next();
 }
@@ -67,17 +89,76 @@ function validateLogin(req, res, next) {
   next();
 }
 
+// Optional: missing, null or '' means "not set".
+function cleanOptionalDate(value, field) {
+  if (value === undefined || value === null || value === '') return null;
+  const date = new Date(typeof value === 'string' ? value : NaN);
+  if (Number.isNaN(date.getTime())) throw new AppError(400, `${field} must be a valid date`);
+  return date;
+}
+
+function cleanOptionalHttpsUrl(value, field) {
+  if (value === undefined || value === null || value === '') return null;
+  const text = cleanString(value, field, { max: 500 });
+  let url;
+  try {
+    url = new URL(text);
+  } catch {
+    throw new AppError(400, `${field} must be a web address`);
+  }
+  if (url.protocol !== 'https:') throw new AppError(400, `${field} must start with https://`);
+  return url.href;
+}
+
+function cleanEligibility(value = {}) {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) {
+    throw new AppError(400, 'Eligibility is not valid');
+  }
+  const openTo = cleanChoice(value.openTo ?? 'all', 'Open to', OPEN_TO);
+  const schools = value.schools ?? [];
+  const years = value.years ?? [];
+  if (!Array.isArray(schools) || schools.length > 30) throw new AppError(400, 'Schools must be a list');
+  if (!Array.isArray(years)) throw new AppError(400, 'Years must be a list');
+  const cleanSchools = [...new Set(schools.map((code) => cleanString(code, 'School', { min: 1, max: 20 }).toUpperCase()))];
+  const cleanYears = [...new Set(years.map((year) => cleanInteger(year, 'Year', { min: 1, max: 6 })))].sort();
+  if (cleanYears.length && openTo === 'faculty_staff') {
+    throw new AppError(400, 'Years only apply to students');
+  }
+  return { openTo, schools: cleanSchools, years: cleanYears };
+}
+
 function validateEvent(req, res, next) {
   const body = req.body || {};
+  const startsAt = cleanFutureDate(body.startsAt, 'Start time');
+  const registrationOpensAt = cleanOptionalDate(body.registrationOpensAt, 'Registration opens');
+  const registrationClosesAt = cleanOptionalDate(body.registrationClosesAt, 'Registration closes');
+  if (registrationOpensAt && registrationClosesAt && registrationOpensAt >= registrationClosesAt) {
+    throw new AppError(400, 'Registration must open before it closes');
+  }
+  if (registrationClosesAt && registrationClosesAt > startsAt) {
+    throw new AppError(400, 'Registration must close by the time the event starts');
+  }
+  if (registrationOpensAt && registrationOpensAt >= startsAt) {
+    throw new AppError(400, 'Registration must open before the event starts');
+  }
+  if (!isObjectId(body.community)) throw new AppError(400, 'Choose the community organizing this event');
+
   req.body = {
     title: cleanString(body.title, 'Title', { min: 1, max: 120 }),
     description: cleanString(body.description ?? '', 'Description', { max: 2000 }),
     venue: cleanString(body.venue, 'Venue', { min: 1, max: 200 }),
-    startsAt: cleanFutureDate(body.startsAt, 'Start time'),
+    startsAt,
     pricePaise: cleanInteger(body.pricePaise, 'Price in paise', { min: 0, max: 10000000 }),
     // 26 rows so each row can be a letter, A to Z.
     rows: cleanInteger(body.rows, 'Rows', { min: 1, max: 26 }),
     seatsPerRow: cleanInteger(body.seatsPerRow, 'Seats per row', { min: 1, max: 50 }),
+    community: body.community,
+    category: cleanChoice(body.category ?? 'other', 'Category', CATEGORIES),
+    eligibility: cleanEligibility(body.eligibility),
+    coverImageUrl: cleanOptionalHttpsUrl(body.coverImageUrl, 'Cover image'),
+    registrationOpensAt,
+    registrationClosesAt,
+    status: cleanChoice(body.status ?? 'draft', 'Status', STATUSES),
   };
   next();
 }
@@ -143,7 +224,25 @@ function validateCheckIn(req, res, next) {
   next();
 }
 
+function validateCommunity(req, res, next) {
+  const body = req.body || {};
+  if (typeof body.name !== 'string') throw new AppError(400, 'Enter a community name');
+  const name = cleanName(body.name);
+  if (name.length < 2 || name.length > 60) throw new AppError(400, 'Community name must be 2 to 60 characters');
+  req.body = { name, type: cleanChoice(body.type ?? 'club', 'Community type', COMMUNITY_TYPES) };
+  next();
+}
+
+// GET /api/communities?q=acm. Express may give an array for ?q=a&q=b.
+function validateCommunitySearch(req, res, next) {
+  const q = req.query.q ?? '';
+  if (typeof q !== 'string' || q.length > 60) throw new AppError(400, 'Search text is not valid');
+  next();
+}
+
 module.exports = {
+  validateCommunity,
+  validateCommunitySearch,
   validateVolunteer,
   validateCheckIn,
   validateRegister,

@@ -4,6 +4,8 @@ const Event = require('../models/Event');
 const Seat = require('../models/Seat');
 const { AppError } = require('../middlewares/errorHandler');
 const { publishSeats } = require('../realtime/broadcast');
+const { viewerOf, findEventFor } = require('./eventAccess');
+const { assertEligible } = require('./eligibility');
 
 const HOLD_MS = 5 * 60 * 1000;
 const MAX_HOLDS = 6;
@@ -30,9 +32,10 @@ function toSeatView(seat, userId, now) {
   return view;
 }
 
-// userId is undefined for visitors who are not logged in.
-async function getSeatMap(eventId, userId) {
-  if (!(await Event.exists({ _id: eventId }))) throw new AppError(404, 'Event not found');
+// viewer.user is null for visitors who are not logged in.
+async function getSeatMap(eventId, viewer) {
+  await findEventFor(viewer, eventId, 'view'); // 404 for another university
+  const userId = viewer.user?._id;
 
   const seats = await Seat.find({ event: eventId }).sort({ row: 1, number: 1 });
   const now = new Date();
@@ -50,10 +53,12 @@ function countActiveHolds(eventId, userId) {
   });
 }
 
-async function holdSeat(eventId, seatId, userId) {
-  const event = await Event.findById(eventId);
-  if (!event) throw new AppError(404, 'Event not found');
+async function holdSeat(eventId, seatId, user) {
+  const userId = user._id;
+  // My university, published, not cancelled. Then: may I register?
+  const event = await findEventFor(viewerOf(user), eventId, 'hold');
   if (event.startsAt <= new Date()) throw new AppError(409, 'This event has already started');
+  await assertEligible(event, user); // 403 with the reason
 
   if ((await countActiveHolds(eventId, userId)) >= MAX_HOLDS) {
     throw new AppError(409, LIMIT_MESSAGE);
@@ -112,7 +117,9 @@ async function undoHold(seat) {
   );
 }
 
-async function releaseSeat(eventId, seatId, userId) {
+async function releaseSeat(eventId, seatId, user) {
+  const userId = user._id;
+  await findEventFor(viewerOf(user), eventId, 'view'); // 404 for another university
   // One transaction, so the seat and my pending booking change together.
   await mongoose.connection.transaction(async (session) => {
     const seat = await Seat.findOneAndUpdate(
@@ -195,10 +202,11 @@ async function deleteSeats(eventId, session) {
 // For events created before seats existed. Safe to run more than once.
 async function createMissingSeats() {
   let fixed = 0;
-  for (const { _id } of await Event.find().select('_id')) {
+  // A maintenance script across every university, so it opts out of scoping.
+  for (const { _id } of await Event.find().select('_id').setOptions({ allUniversities: true })) {
     if (await Seat.exists({ event: _id })) continue;
     await mongoose.connection.transaction(async (session) => {
-      const event = await Event.findById(_id).session(session);
+      const event = await Event.findOne({ _id }).session(session).setOptions({ allUniversities: true });
       if (event) await createSeats(event, session);
     });
     fixed++;

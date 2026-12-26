@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { io } from 'socket.io-client';
+import { getChosenUniversity } from './universityChoice.js';
 
 const RETRY_MS = 5000;
 
@@ -18,7 +19,8 @@ export function useLiveSeats(eventId, userId, handlers) {
   useEffect(() => {
     // Same origin, so the browser sends the login cookie by itself.
     // A new socket when the user logs in or out, so the cookie is read again.
-    const socket = io();
+    // Visitors also say which university they chose (ignored when logged in).
+    const socket = io({ auth: { university: getChosenUniversity()?.shortCode } });
     let retryTimer;
 
     // Socket.IO reconnects by itself after a network drop. If the server

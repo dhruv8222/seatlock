@@ -2,19 +2,35 @@ const request = require('supertest');
 const jwt = require('jsonwebtoken');
 const app = require('../src/app');
 const User = require('../src/models/User');
-const { loginAs, PASSWORD } = require('./helpers');
+const { loginAs, ensureTestUniversity, PASSWORD, TEST_UNIVERSITY_ID } = require('./helpers');
 
-const newUser = { name: 'Asha', email: 'asha@test.com', password: PASSWORD };
+const newUser = {
+  name: 'Asha',
+  email: 'asha@test.com',
+  password: PASSWORD,
+  universityId: String(TEST_UNIVERSITY_ID),
+  roleType: 'student',
+  school: 'ENG',
+  year: 1,
+};
+
+beforeEach(ensureTestUniversity);
 
 describe('register', () => {
   test('creates a user and never returns the password', async () => {
     const res = await request(app).post('/api/auth/register').send(newUser).expect(201);
-    expect(res.body.user).toEqual({
+    expect(res.body.user).toMatchObject({
       id: expect.any(String),
       name: 'Asha',
       email: 'asha@test.com',
       role: 'user',
+      roleType: 'student',
+      school: 'ENG',
+      year: 1,
+      university: { id: String(TEST_UNIVERSITY_ID), name: 'Test University', shortCode: 'TU' },
+      communities: [],
     });
+    expect(JSON.stringify(res.body)).not.toMatch(/password/i);
 
     const saved = await User.findOne({ email: newUser.email }).select('+passwordHash');
     expect(saved.passwordHash).not.toBe(PASSWORD);

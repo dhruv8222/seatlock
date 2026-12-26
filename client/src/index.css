@@ -868,7 +868,7 @@ button.seat:disabled { cursor: not-allowed; }
 
 .form-grid .full { grid-column: 1 / -1; }
 
-.field { display: grid; gap: var(--space-1); }
+.field { display: grid; align-content: start; gap: var(--space-1); }
 
 .field-label { font-weight: 600; }
 
@@ -877,7 +877,8 @@ button.seat:disabled { cursor: not-allowed; }
   font-size: var(--text-sm);
 }
 
-.field input,
+/* Text-like inputs only: checkboxes and radios keep their own size. */
+.field input:not([type='checkbox'], [type='radio']),
 .field textarea {
   width: 100%;
   min-height: 2.75rem;
@@ -889,10 +890,10 @@ button.seat:disabled { cursor: not-allowed; }
   font: inherit;
 }
 
-.field input:hover,
+.field input:not([type='checkbox'], [type='radio']):hover,
 .field textarea:hover { border-color: var(--muted); }
 
-.field input:focus-visible,
+.field input:not([type='checkbox'], [type='radio']):focus-visible,
 .field textarea:focus-visible {
   border-color: var(--primary);
   outline-offset: 0;
@@ -1149,4 +1150,123 @@ button.seat:disabled { cursor: not-allowed; }
 
   .event-card-top,
   .event-card-bottom { padding-right: var(--space-4); padding-left: var(--space-4); }
+}
+
+/* ---------- Stage 7A: functional additions, styled later ---------- */
+.badge.draft { background: var(--warning-soft); color: var(--warning); }
+.badge.published { background: var(--success-soft); color: var(--success); }
+
+.list { list-style: none; padding: 0; }
+.list-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-3) 0;
+  border-bottom: 1px solid var(--border);
+}
+.list-row:last-child { border-bottom: 0; }
+.list-row > a { flex: 1; font-weight: 600; }
+
+fieldset.field { border: 0; padding: 0; margin: 0; }
+
+.link-button {
+  background: none;
+  border: 0;
+  padding: 0;
+  color: var(--primary);
+  font: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.picked { margin: 0; }
+.community-picker input { width: 100%; }
+.picker-results { list-style: none; margin: var(--space-2) 0 0; padding: 0; border: 1px solid var(--border); border-radius: 8px; }
+.picker-results:empty { display: none; }
+.picker-results li + li { border-top: 1px solid var(--border); }
+.picker-results button {
+  width: 100%;
+  padding: var(--space-2) var(--space-3);
+  background: none;
+  border: 0;
+  text-align: left;
+  font: inherit;
+  cursor: pointer;
+}
+.picker-results button:hover:not(:disabled) { background: var(--primary-soft); }
+.picker-results button:disabled { cursor: not-allowed; color: var(--muted); }
+.picker-results .create { color: var(--primary); font-weight: 600; }
+.picker-create { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); margin-top: var(--space-2); }
+.field-error { color: var(--danger, #b91c1c); margin: var(--space-2) 0 0; }
+
+/* ---------- Chips: checkboxes shown as selectable pills ----------
+   The real checkbox stays inside the label (invisible but focusable), so
+   Tab moves between chips and Space ticks one, as with any checkbox. */
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin-top: var(--space-2);
+}
+.chips.years {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr)); /* always one row */
+}
+.chip {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  min-height: 2.25rem;
+  padding: 0.25rem 0.75rem;
+  border: 1px solid var(--border-strong);
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--text);
+  font-size: var(--text-sm);
+  line-height: 1.3;
+  cursor: pointer;
+  user-select: none;
+}
+.chip:hover { border-color: var(--muted); }
+.chip input {
+  position: absolute;
+  inset: 0;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+.chip-tick {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: 1rem;
+  height: 1rem;
+  border: 1.5px solid var(--border-strong);
+  border-radius: 50%;
+  font-size: 0.7rem;
+  color: transparent;
+}
+.chip:has(input:checked) {
+  border-color: var(--primary);
+  background: var(--primary-soft);
+  color: var(--primary);
+  font-weight: 600;
+}
+.chip:has(input:checked) .chip-tick {
+  border-color: var(--primary);
+  background: var(--primary);
+  color: #fff;
+}
+.chip:has(input:focus-visible) {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+.chips + .field-hint { display: block; margin-top: var(--space-2); }
+/* Narrow screens: years show just the number ("Year" is still read aloud). */
+@media (max-width: 480px) {
+  .chips.years .chip { padding-inline: 0.25rem; }
+  .chips.years .chip-word { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 }

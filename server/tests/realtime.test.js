@@ -56,6 +56,7 @@ function cookieFor(user) {
 async function watch(eventId, user) {
   const client = connect(url, {
     extraHeaders: user ? { Cookie: cookieFor(user) } : {},
+    auth: { university: 'TU' }, // a visitor's chosen university; ignored when logged in
     reconnection: false,
   });
   clients.push(client);

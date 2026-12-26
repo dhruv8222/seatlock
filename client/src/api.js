@@ -1,9 +1,18 @@
+import { getChosenUniversity } from './universityChoice.js';
+
 // Small wrapper around fetch: sends JSON, and throws on error responses.
 // The browser attaches the login cookie by itself (same origin).
 export async function api(path, { method = 'GET', body } = {}) {
+  const headers = {};
+  if (body) headers['Content-Type'] = 'application/json';
+  // Visitors send the university they chose. The server ignores it for
+  // logged-in users and uses their own university instead.
+  const chosen = getChosenUniversity();
+  if (chosen) headers['X-University'] = chosen.shortCode;
+
   const res = await fetch(`/api${path}`, {
     method,
-    headers: body ? { 'Content-Type': 'application/json' } : undefined,
+    headers,
     body: body ? JSON.stringify(body) : undefined,
   });
 

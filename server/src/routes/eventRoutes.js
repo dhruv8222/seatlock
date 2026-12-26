@@ -1,6 +1,7 @@
 const express = require('express');
 const {
   listEvents,
+  listMyEvents,
   getEvent,
   createEvent,
   updateEvent,
@@ -8,15 +9,17 @@ const {
 } = require('../controllers/eventController');
 const { listVolunteers, addVolunteer, removeVolunteer } = require('../controllers/volunteerController');
 const { checkIn } = require('../controllers/checkInController');
-const { requireAuth, requireRole } = require('../middlewares/auth');
+const { requireAuth, optionalAuth, requireRole } = require('../middlewares/auth');
 const { checkInLimiter } = require('../middlewares/rateLimit');
 const { validateEvent, validateVolunteer, validateCheckIn } = require('../middlewares/validate');
 
 const router = express.Router();
 const organizerOnly = [requireAuth, requireRole('organizer')];
 
-router.get('/', listEvents);
-router.get('/:id', getEvent);
+// optionalAuth also works out the viewer's university (see auth.js).
+router.get('/', optionalAuth, listEvents);
+router.get('/mine', organizerOnly, listMyEvents); // before /:id
+router.get('/:id', optionalAuth, getEvent);
 router.post('/', organizerOnly, validateEvent, createEvent);
 router.put('/:id', organizerOnly, validateEvent, updateEvent);
 router.delete('/:id', organizerOnly, deleteEvent);

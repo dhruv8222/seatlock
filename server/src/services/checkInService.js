@@ -1,22 +1,19 @@
 const Booking = require('../models/Booking');
 const Event = require('../models/Event');
 const Volunteer = require('../models/Volunteer');
+const { viewerOf, findEventFor } = require('./eventAccess');
 const { normalizeTicketCode } = require('../utils/ticketCode');
 const { AppError } = require('../middlewares/errorHandler');
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
-// The event's organizer, or a volunteer assigned to THIS event.
-// Decided by the Volunteer rows, never by the role alone.
-async function canCheckIn(event, userId) {
-  if (event.organizer.equals(userId)) return true;
-  return Boolean(await Volunteer.exists({ event: event._id, user: userId }));
-}
-
 // Events I can check in for: upcoming, or started in the last day.
-async function listCheckInEvents(userId) {
+async function listCheckInEvents(user) {
+  const userId = user._id;
   const assigned = await Volunteer.find({ user: userId }).distinct('event');
   return Event.find({
+    university: user.university,
+    status: 'published',
     startsAt: { $gt: new Date(Date.now() - DAY_MS) },
     $or: [{ organizer: userId }, { _id: { $in: assigned } }],
   })
@@ -33,12 +30,10 @@ function toResult(booking) {
   };
 }
 
-async function checkIn(eventId, rawCode, userId) {
-  const event = await Event.findById(eventId);
-  if (!event) throw new AppError(404, 'Event not found');
-  if (!(await canCheckIn(event, userId))) {
-    throw new AppError(403, 'You are not a volunteer for this event');
-  }
+async function checkIn(eventId, rawCode, user) {
+  const userId = user._id;
+  // My university; its organizer or an assigned volunteer (403 otherwise).
+  const event = await findEventFor(viewerOf(user), eventId, 'checkin');
 
   // Anything that can't be a code (e.g. some other QR) is just "unknown".
   const ticketCode = normalizeTicketCode(rawCode);
@@ -58,10 +53,13 @@ async function checkIn(eventId, rawCode, userId) {
   if (!found) throw new AppError(404, 'Unknown ticket', { reason: 'unknown_code' });
 
   if (!found.event.equals(event._id)) {
-    const other = await Event.findById(found.event).select('title');
-    throw new AppError(409, `This ticket is for another event${other ? `: ${other.title}` : ''}`, {
+    // Only name the other event if it is in this university. A ticket from
+    // another university is just "unknown": we don't reveal it exists.
+    const other = await Event.findOne({ _id: found.event, university: event.university }).select('title');
+    if (!other) throw new AppError(404, 'Unknown ticket', { reason: 'unknown_code' });
+    throw new AppError(409, `This ticket is for another event: ${other.title}`, {
       reason: 'wrong_event',
-      otherEvent: other?.title ?? null,
+      otherEvent: other.title,
     });
   }
   if (found.status !== 'confirmed') {

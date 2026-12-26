@@ -1,8 +1,7 @@
 const { Server } = require('socket.io');
 const cookieParser = require('cookie-parser');
-const mongoose = require('mongoose');
-const Event = require('../models/Event');
-const { findUserFromCookie } = require('../middlewares/auth');
+const { findUserFromCookie, viewerFor } = require('../middlewares/auth');
+const { findEventFor } = require('../services/eventAccess');
 const { setIo, roomFor } = require('./broadcast');
 
 // Attaches Socket.IO to the same HTTP server (and port) as Express.
@@ -10,12 +9,14 @@ const { setIo, roomFor } = require('./broadcast');
 function initSocket(httpServer) {
   const io = new Server(httpServer);
 
-  // Same login cookie as the API. Visitors who are not logged in may watch.
+  // Same login cookie as the API. Visitors who are not logged in may watch
+  // the university they chose: io({ auth: { university: 'BU' } }).
   io.engine.use(cookieParser());
   io.use(async (socket, next) => {
     try {
       const user = await findUserFromCookie(socket.request);
       socket.data.userId = user ? String(user._id) : null;
+      socket.data.viewer = await viewerFor(user, socket.handshake.auth?.university);
       next();
     } catch (err) {
       next(err);
@@ -25,15 +26,13 @@ function initSocket(httpServer) {
   io.on('connection', (socket) => {
     socket.on('seats:join', async (data, reply = () => {}) => {
       const eventId = data?.eventId;
-      if (typeof eventId !== 'string' || !mongoose.isValidObjectId(eventId)) {
-        return reply({ ok: false, message: 'Event not found' });
-      }
+      if (typeof eventId !== 'string') return reply({ ok: false, message: 'Event not found' });
       try {
-        if (!(await Event.exists({ _id: eventId }))) {
-          return reply({ ok: false, message: 'Event not found' });
-        }
-      } catch {
-        return reply({ ok: false, message: 'Could not join this event' });
+        // The same check as the API: another university's event or someone
+        // else's draft is "not found".
+        await findEventFor(socket.data.viewer, eventId, 'view');
+      } catch (err) {
+        return reply({ ok: false, message: err.status === 404 ? 'Event not found' : 'Could not join this event' });
       }
       // One event room at a time: leave any other one first.
       for (const room of socket.rooms) {
