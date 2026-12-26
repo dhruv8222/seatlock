@@ -1,6 +1,6 @@
-import { CircleX, CreditCard, ShieldCheck, Timer } from 'lucide-react';
+import { CircleX, CreditCard, ShieldCheck, Ticket, Timer } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
-import { Link, useNavigate, useParams } from 'react-router-dom';
+import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
 import { api } from '../api.js';
 import { Facts } from '../components/LabeledValue.jsx';
 import PaymentModeBanner from '../components/PaymentModeBanner.jsx';
@@ -16,7 +16,8 @@ export default function Checkout() {
   const { user } = useAuth();
   const { config, error: configError } = usePaymentConfig();
   const [booking, setBooking] = useState(null);
-  const [message, setMessage] = useState('');
+  // The seat map sends us here with a message when a free reserve failed.
+  const [message, setMessage] = useState(useLocation().state?.message ?? '');
   const [paying, setPaying] = useState(false);
   const [now, setNow] = useState(Date.now());
 
@@ -95,6 +96,18 @@ export default function Checkout() {
     }
   }
 
+  // Free: no payment. The server confirms with the same all-or-nothing step.
+  async function reserve() {
+    setPaying(true);
+    setMessage('');
+    try {
+      await api(`/bookings/${id}/reserve`, { method: 'POST' });
+      navigate(`/bookings/${id}`);
+    } catch (err) {
+      await stopPaying(err);
+    }
+  }
+
   async function pay(outcome) {
     setPaying(true);
     setMessage('');
@@ -123,12 +136,13 @@ export default function Checkout() {
 
   const count = booking.seatLabels.length;
   const msLeft = booking.expiresAt - now;
+  const free = booking.amountPaise === 0;
 
   return (
     <div className="page narrow checkout">
       <header style={{ display: 'grid', gap: 6 }}>
         <span className="label">Checkout</span>
-        <h1>Review and pay</h1>
+        <h1>{free ? 'Review and reserve' : 'Review and pay'}</h1>
       </header>
 
       <section className="card summary" aria-labelledby="summary-heading">
@@ -153,7 +167,9 @@ export default function Checkout() {
 
       <section className="card pay-panel" aria-labelledby="pay-heading">
         <div className="pay-head">
-          <h2 id="pay-heading"><CreditCard size={22} aria-hidden="true" /> Payment</h2>
+          <h2 id="pay-heading">
+            {free ? <><Ticket size={22} aria-hidden="true" /> Reservation</> : <><CreditCard size={22} aria-hidden="true" /> Payment</>}
+          </h2>
           {isPending ? (
             <span className={`countdown-pill light ${msLeft < 60_000 ? 'urgent' : ''}`}>
               <Timer aria-hidden="true" />
@@ -164,10 +180,18 @@ export default function Checkout() {
             <StatusBadge status={booking.status} />
           )}
         </div>
-        <PaymentModeBanner />
-        <ErrorMessage>{message || configError}</ErrorMessage>
+        {!free && <PaymentModeBanner />}
+        <ErrorMessage>{message || (!free && configError)}</ErrorMessage>
 
-        {isPending ? (
+        {isPending && free && (
+          <div style={{ display: 'grid', gap: 'var(--s-3)' }}>
+            <button type="button" className="btn btn-primary btn-lg btn-block" disabled={paying} onClick={reserve}>
+              {paying ? 'Reserving...' : `Reserve ${count === 1 ? 'seat' : 'seats'}`}
+            </button>
+            <p className="muted secure-note"><ShieldCheck size={16} aria-hidden="true" /> This event is free. Your seats are booked when you reserve them.</p>
+          </div>
+        )}
+        {isPending && !free ? (
           <div style={{ display: 'grid', gap: 'var(--s-3)' }}>
             {config?.provider === 'razorpay' && (
               <button type="button" className="btn btn-primary btn-lg btn-block" disabled={paying} onClick={payWithRazorpay}>
@@ -177,7 +201,7 @@ export default function Checkout() {
             {config?.provider === 'simulated' && (
               <>
                 <button type="button" className="btn btn-primary btn-lg btn-block" disabled={paying} onClick={() => pay('success')}>
-                  {paying ? 'Paying...' : booking.amountPaise === 0 ? 'Confirm free booking (simulated)' : `Pay ${formatPrice(booking.amountPaise)} (simulated)`}
+                  {paying ? 'Paying...' : `Pay ${formatPrice(booking.amountPaise)} (simulated)`}
                 </button>
                 <button type="button" className="btn btn-danger btn-block" disabled={paying} onClick={() => pay('failure')}>
                   Simulate failed payment
@@ -186,7 +210,7 @@ export default function Checkout() {
             )}
             <p className="muted secure-note"><ShieldCheck size={16} aria-hidden="true" /> Your seats are booked only after the payment is verified.</p>
           </div>
-        ) : (
+        ) : !isPending && (
           <div style={{ display: 'grid', gap: 'var(--s-3)' }}>
             <p>Nothing was booked.</p>
             {booking.event && (

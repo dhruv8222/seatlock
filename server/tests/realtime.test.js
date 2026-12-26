@@ -2,10 +2,11 @@ const http = require('http');
 const jwt = require('jsonwebtoken');
 const { io: connect } = require('socket.io-client');
 const app = require('../src/app');
+const Event = require('../src/models/Event');
 const Seat = require('../src/models/Seat');
 const seatService = require('../src/services/seatService');
 const { initSocket } = require('../src/realtime/socket');
-const { loginAs, eventData } = require('./helpers');
+const { loginAs, eventData, TEST_UNIVERSITY_ID } = require('./helpers');
 
 // A real server on a free port, with Socket.IO attached, like server.js.
 let httpServer;
@@ -192,6 +193,34 @@ test('a check-in tells the room only "something changed", with no ticket details
   await organizer.agent.post(`/api/events/${eventId}/check-in`).send({ ticketCode: paid.body.booking.ticketCode }).expect(409);
   await new Promise((resolve) => setTimeout(resolve, 200));
   expect(visitor.messages).toHaveLength(1);
+});
+
+test('a free booking: reserving books the seat once; cancelling frees it and tells the dashboard', async () => {
+  const { eventId, seats } = await createEvent();
+  await Event.updateOne({ _id: eventId, university: TEST_UNIVERSITY_ID }, { pricePaise: 0 });
+  await me.agent.post(holdUrl(eventId, seats[0])).expect(200);
+  const checkout = await me.agent
+    .post('/api/bookings/checkout')
+    .send({ eventId, seatIds: [String(seats[0]._id)] })
+    .expect(201);
+  const bookingId = checkout.body.booking.id;
+  const visitor = await watch(eventId);
+
+  // Five reserves at once: the booking is confirmed once, so ONE message.
+  await Promise.all(Array.from({ length: 5 }, () => me.agent.post(`/api/bookings/${bookingId}/reserve`).expect(200)));
+  await me.agent.post(`/api/bookings/${bookingId}/cancel`).expect(200);
+
+  const id = String(seats[0]._id);
+  expect(await waitForMessages(visitor, 3)).toEqual([
+    { name: 'seats:update', data: { eventId, seats: [{ id, status: 'booked' }] } },
+    { name: 'seats:update', data: { eventId, seats: [{ id, status: 'available' }] } },
+    { name: 'event:activity', data: { eventId } },
+  ]);
+  // A second cancel changes nothing and sends nothing.
+  await me.agent.post(`/api/bookings/${bookingId}/cancel`).expect(200);
+  await new Promise((resolve) => setTimeout(resolve, 200));
+  expect(visitor.messages).toHaveLength(3);
+  expect(JSON.stringify(visitor.messages)).not.toContain(String(me.user._id));
 });
 
 test('a failed hold sends nothing', async () => {

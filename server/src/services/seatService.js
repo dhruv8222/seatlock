@@ -8,8 +8,8 @@ const { viewerOf, findEventFor } = require('./eventAccess');
 const { assertEligible } = require('./eligibility');
 
 const HOLD_MS = 5 * 60 * 1000;
-const MAX_HOLDS = 6;
-const LIMIT_MESSAGE = `You can hold at most ${MAX_HOLDS} seats per event`;
+
+const limitMessage = (limit) => `You can have at most ${limit} ${limit === 1 ? 'seat' : 'seats'} for this event`;
 
 // ---- Seat map ----
 
@@ -44,12 +44,16 @@ async function getSeatMap(eventId, viewer) {
 
 // ---- Hold and release ----
 
-function countActiveHolds(eventId, userId) {
+// My seats in this event: the ones I hold now plus the ones I have booked.
+// One query: when a seat goes from held to booked it matches either way,
+// so it can't slip between two separate counts.
+function countMySeats(eventId, userId) {
   return Seat.countDocuments({
     event: eventId,
-    heldBy: userId,
-    status: 'held',
-    holdExpiresAt: { $gt: new Date() },
+    $or: [
+      { status: 'held', heldBy: userId, holdExpiresAt: { $gt: new Date() } },
+      { status: 'booked', bookedBy: userId },
+    ],
   });
 }
 
@@ -60,8 +64,9 @@ async function holdSeat(eventId, seatId, user) {
   if (event.startsAt <= new Date()) throw new AppError(409, 'This event has already started');
   await assertEligible(event, user); // 403 with the reason
 
-  if ((await countActiveHolds(eventId, userId)) >= MAX_HOLDS) {
-    throw new AppError(409, LIMIT_MESSAGE);
+  const limit = event.maxSeatsPerUser ?? 6; // events made before the limit existed
+  if ((await countMySeats(eventId, userId)) >= limit) {
+    throw new AppError(409, limitMessage(limit));
   }
 
   // The check and the update are ONE atomic step on one document, so if many
@@ -92,11 +97,11 @@ async function holdSeat(eventId, seatId, user) {
   // Parallel requests for different seats can all pass the first count.
   // So count again after claiming: whoever claims last sees every earlier
   // claim and undoes its own.
-  if ((await countActiveHolds(eventId, userId)) > MAX_HOLDS) {
+  if ((await countMySeats(eventId, userId)) > limit) {
     await undoHold(seat);
     // Someone may have refetched while the seat was briefly held.
     await publishSeats(eventId, [seat._id]);
-    throw new AppError(409, LIMIT_MESSAGE);
+    throw new AppError(409, limitMessage(limit));
   }
 
   await publishSeats(eventId, [seat._id]);
@@ -214,9 +219,23 @@ async function createMissingSeats() {
   return fixed;
 }
 
+// Seats booked before bookedBy existed: copy the booking's user onto them.
+// Safe to run more than once.
+async function fillBookedBy() {
+  const seats = await Seat.find({ status: 'booked', bookedBy: { $exists: false }, booking: { $exists: true } })
+    .populate('booking', 'user')
+    .lean();
+  let fixed = 0;
+  for (const seat of seats) {
+    if (!seat.booking) continue;
+    await Seat.updateOne({ _id: seat._id, bookedBy: { $exists: false } }, { bookedBy: seat.booking.user });
+    fixed++;
+  }
+  return fixed;
+}
+
 module.exports = {
   HOLD_MS,
-  MAX_HOLDS,
   getSeatMap,
   holdSeat,
   undoHold,
@@ -225,4 +244,5 @@ module.exports = {
   createSeats,
   deleteSeats,
   createMissingSeats,
+  fillBookedBy,
 };

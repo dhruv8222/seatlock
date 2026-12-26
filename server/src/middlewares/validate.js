@@ -176,6 +176,7 @@ function validateEvent(req, res, next) {
     // 26 rows so each row can be a letter, A to Z.
     rows: cleanInteger(body.rows, 'Rows', { min: 1, max: 26 }),
     seatsPerRow: cleanInteger(body.seatsPerRow, 'Seats per row', { min: 1, max: 50 }),
+    maxSeatsPerUser: cleanInteger(body.maxSeatsPerUser ?? 6, 'Seat limit per person', { min: 1, max: 6 }),
     community: body.community,
     category: cleanChoice(body.category ?? 'other', 'Category', CATEGORIES),
     eligibility: cleanEligibility(body.eligibility),

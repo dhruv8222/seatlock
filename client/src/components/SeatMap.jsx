@@ -122,7 +122,19 @@ export default function SeatMap({ eventId, pricePaise }) {
         method: 'POST',
         body: { eventId, seatIds: myHolds.map((seat) => seat.id) },
       });
-      navigate(`/checkout/${data.booking.id}`);
+      const bookingId = data.booking.id;
+      // Free: nothing to pay, so confirm it now and open the ticket. If that
+      // fails (e.g. a hold just ran out), the checkout page explains why.
+      if (data.booking.amountPaise === 0) {
+        try {
+          await api(`/bookings/${bookingId}/reserve`, { method: 'POST' });
+          navigate(`/bookings/${bookingId}`);
+        } catch (err) {
+          navigate(`/checkout/${bookingId}`, { state: { message: err.message } });
+        }
+        return;
+      }
+      navigate(`/checkout/${bookingId}`);
     } catch (err) {
       setMessage(err.message);
       await loadSeats();
@@ -220,6 +232,7 @@ export default function SeatMap({ eventId, pricePaise }) {
         seats={myHolds}
         msLeft={nextExpiry ? nextExpiry - now : 0}
         totalPaise={pricePaise * myHolds.length}
+        free={pricePaise === 0}
         busy={busy}
         onReserve={handleCheckout}
         message={message}

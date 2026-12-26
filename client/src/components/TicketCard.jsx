@@ -36,7 +36,7 @@ export default function TicketCard({ booking, holderName, university }) {
             ['Time', booking.event && formatClock(booking.event.startsAt)],
             ['Venue', booking.event?.venue ?? 'This event was deleted', true],
             [count === 1 ? 'Seat' : 'Seats', booking.seatLabels.join(', ')],
-            [confirmed ? 'Paid' : 'Total', formatPrice(booking.amountPaise)],
+            [confirmed && booking.amountPaise > 0 ? 'Paid' : 'Total', formatPrice(booking.amountPaise)],
           ]}
         />
       </div>
@@ -60,7 +60,14 @@ export default function TicketCard({ booking, holderName, university }) {
         </div>
       ) : (
         <div className="ticket-status">
-          {eventCancelled ? <p className="muted">The organizer cancelled this event.</p> : <StatusBadge status={booking.status} />}
+          {eventCancelled ? (
+            <p className="muted">The organizer cancelled this event.</p>
+          ) : (
+            <>
+              <StatusBadge status={booking.status === 'pending' && booking.amountPaise === 0 ? 'pending_free' : booking.status} />
+              {booking.cancelledAt && <p className="muted">You cancelled this booking, so its seats went back on sale.</p>}
+            </>
+          )}
         </div>
       )}
     </article>
@@ -71,7 +78,11 @@ export default function TicketCard({ booking, holderName, university }) {
 export function TicketRow({ booking, dark = false }) {
   const eventCancelled = booking.event?.status === 'cancelled';
   const pending = booking.status === 'pending' && !eventCancelled;
-  const status = eventCancelled ? 'event_cancelled' : booking.checkedInAt ? 'checked_in' : booking.status;
+  const free = booking.amountPaise === 0;
+  const status = eventCancelled ? 'event_cancelled'
+    : booking.checkedInAt ? 'checked_in'
+    : pending && free ? 'pending_free'
+    : booking.status;
   return (
     <Link to={pending ? `/checkout/${booking.id}` : `/bookings/${booking.id}`} className={`ticket-row ${dark ? 'dark' : ''}`}>
       {booking.event && <EventCover event={booking.event} className="ticket-row-cover" />}
@@ -88,7 +99,7 @@ export function TicketRow({ booking, dark = false }) {
       <div className="ticket-row-stub">
         <span>{booking.seatLabels.length === 1 ? 'Seat' : 'Seats'}</span>
         <strong>{booking.seatLabels.join(', ')}</strong>
-        <span>{pending ? 'Pay now' : formatPrice(booking.amountPaise)}</span>
+        <span>{pending ? (free ? 'Reserve now' : 'Pay now') : formatPrice(booking.amountPaise)}</span>
       </div>
     </Link>
   );

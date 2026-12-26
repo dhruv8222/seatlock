@@ -88,6 +88,7 @@ export default function EventDetail() {
           )}
           <div className="button-row">
             <span className="badge dark">{CATEGORY_TEXT[event.category] ?? 'Other'}</span>
+            {event.pricePaise === 0 && <span className="badge good">Free</span>}
             <EligibilityBadge event={event} user={user} />
             {event.status !== 'published' && <StatusBadge status={event.status} />}
           </div>
@@ -110,6 +111,7 @@ export default function EventDetail() {
               ['Venue', event.venue, true],
               ['Price', `${formatPrice(event.pricePaise)}${event.pricePaise ? ' / seat' : ''}`],
               ['Seats', capacity],
+              ['Per person', `Up to ${event.maxSeatsPerUser ?? 6} ${(event.maxSeatsPerUser ?? 6) === 1 ? 'seat' : 'seats'}`],
               ['Organized by', event.community?.name ?? event.organizer?.name, true],
               ['Registration opens', event.registrationOpensAt && formatDate(event.registrationOpensAt), true],
               ['Registration closes', event.registrationClosesAt && formatDate(event.registrationClosesAt), true],

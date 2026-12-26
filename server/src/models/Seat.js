@@ -12,6 +12,9 @@ const seatSchema = new mongoose.Schema(
     heldBy: { type: ObjectId, ref: 'User' },
     holdExpiresAt: Date,
     booking: { type: ObjectId, ref: 'Booking' }, // used from stage 3
+    // Who booked it. Only for counting a user's seats against the event's
+    // limit; never sent to clients.
+    bookedBy: { type: ObjectId, ref: 'User' },
   },
   { timestamps: true }
 );

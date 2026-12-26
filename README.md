@@ -31,7 +31,9 @@ SeatLock makes the seat map the single source of truth: a seat can only ever bel
 
 ## Key features
 
-- **Live seat map**: tap a seat to hold it for 5 minutes (up to 6 seats). Everyone watching sees holds and bookings appear instantly.
+- **Live seat map**: tap a seat to hold it for 5 minutes. Everyone watching sees holds and bookings appear instantly.
+- **Free events**: the most common case on campus. "Reserve seats" confirms the booking in one click, with no payment step and no call to Razorpay. Students can cancel a free booking before the event starts, and the seats go straight back on the live map.
+- **Seat limit per person**: each event sets how many seats one person may hold or book (1 to 6, default 6; free events often use 1 or 2).
 - **Checkout and payments**: Razorpay in test mode, or a built-in simulated provider for development and CI.
 - **QR tickets**: a notched ticket with a QR code and a booking reference. It updates itself when it's scanned.
 - **Camera check-in**: organizers and assigned volunteers scan tickets on their phone. A big green or red result says whether to let someone in.
@@ -94,7 +96,9 @@ Controllers only read the request, call a service and send the response; all bus
 
 **Atomic seat holds, tested with 100 requests at once.** A hold is a single conditional update: "set this seat to held by me *only if* it is available, or its hold has expired". MongoDB applies it atomically, so when 100 users tap the same seat at the same moment, exactly one succeeds and 99 get `409`. `server/tests/seats.test.js` fires those 100 requests in parallel to prove it. No locks, no Redis.
 
-**A 6-hold limit.** One person can hold at most 6 seats per event, so nobody can block a whole row. The count is checked before the hold and again after it (two parallel requests could both pass the first check), and the extra hold is undone.
+**A seat limit per person, safe under parallel requests.** Each event has `maxSeatsPerUser` (default 6), so nobody can block a whole row. It counts the seats a person holds right now *plus* the seats they have booked, in one query, so reserving two free seats and then holding two more doesn't get around it. A seat moving from held to booked matches that query either way, so it can't slip between two counts. The count is checked before the hold and again after it (parallel requests could all pass the first check), and an extra hold is undone.
+
+**Free bookings reuse the same confirmation step.** Paid and free bookings share one function that turns held seats into booked ones inside a transaction (`bookHeldSeats`). A free booking has no Payment at all and never reaches Razorpay, which refuses 0-amount orders anyway. Reserving twice, or twice at the same moment, gives one confirmation: the second transaction conflicts, is retried, and finds the booking already confirmed. Cancelling is one guarded update ("confirmed *and* not checked in"), so a cancel and a check-in at the same moment can't both win.
 
 **Transactions, and checking `modifiedCount`.** Confirming a booking changes seats, the payment and the booking together, inside one MongoDB transaction. The seat update says "booked only if still held by this user and not expired". If `modifiedCount` is lower than the number of seats, one hold ran out, so the transaction throws and nothing is booked. The same pattern stops a payment being used twice.
 
@@ -155,13 +159,13 @@ Set in `server/.env` (names only; never commit real values):
 |---|---|---|
 | `npm run migrate:universities` | Creates the university, its schools and a default community, and moves older data into them. Maps or clears school codes that no longer exist. | Yes |
 | `npm run seed` | Creates the first organizer (organizers can't sign up themselves). Also syncs the school list. | Yes |
-| `npm run backfill:seats` | Creates seats for events made before seat maps existed | Yes |
+| `npm run backfill:seats` | Creates seats for events made before seat maps existed, and records who booked each older booked seat (for the seat limit) | Yes |
 
 The list of universities and schools lives in `server/src/config/universities.js`.
 
 ## Payments
 
-Payments use **Razorpay test mode** only. No real money moves. With `PAYMENT_PROVIDER=razorpay` and test keys, Checkout accepts Razorpay's test cards and UPI ids. Add a webhook in the Razorpay Dashboard pointing to `https://<your-domain>/api/payments/webhook` with the events `payment.captured`, `order.paid` and `payment.failed`. With `PAYMENT_PROVIDER=simulated`, checkout shows "Pay (simulated)" and "Simulate failed payment" buttons instead, which is what tests and CI use.
+Free events (price 0) skip payment entirely: there is no Payment record and no Razorpay order. Paid events use **Razorpay test mode** only. No real money moves. With `PAYMENT_PROVIDER=razorpay` and test keys, Checkout accepts Razorpay's test cards and UPI ids. Add a webhook in the Razorpay Dashboard pointing to `https://<your-domain>/api/payments/webhook` with the events `payment.captured`, `order.paid` and `payment.failed`. With `PAYMENT_PROVIDER=simulated`, checkout shows "Pay (simulated)" and "Simulate failed payment" buttons instead, which is what tests and CI use.
 
 ## Tests and CI
 
@@ -169,14 +173,16 @@ Payments use **Razorpay test mode** only. No real money moves. With `PAYMENT_PRO
 npm test
 ```
 
-The server tests start a temporary in-memory MongoDB replica set: they never touch Atlas, never use the network (Razorpay calls are faked), and need no secrets. They cover the 100-way seat race, holds and expiry, checkout and payment idempotency, webhooks and refunds, live Socket.IO messages, check-in races, tenancy and eligibility, the dashboard numbers and access rules, and profile validation.
+The server tests start a temporary in-memory MongoDB replica set: they never touch Atlas, never use the network (Razorpay calls are faked), and need no secrets. They cover the 100-way seat race, holds and expiry, checkout and payment idempotency, free bookings (reserve, cancel and the per-event seat limit under parallel requests), webhooks and refunds, live Socket.IO messages, check-in races, tenancy and eligibility, the dashboard numbers and access rules, and profile validation.
 
 GitHub Actions runs the server tests and the client build on every push and pull request to `main`.
 
 ## Known limitations
 
 - **One server instance.** Socket.IO rooms, the hold-cleanup and refund timers, and the check-in rate limiter live in memory. Running two instances would need a Socket.IO adapter (for example Redis) and a single job runner.
-- **Events with sold tickets can't be cancelled.** There is no "cancel and refund everyone" flow yet, so cancelling is blocked once a ticket is confirmed.
+- **Events with confirmed bookings can't be cancelled**, even free ones. There is no "cancel and tell everyone" flow yet (or refunds, for paid events).
+- **Paid bookings can't be cancelled by the user.** Only free bookings can, before the event starts and before check-in. Cancelling a paid one would need a refund flow.
+- **No waitlist.** When a free event is full, a seat freed by a cancellation goes to whoever taps it first.
 - **QR codes are bearer tokens.** Anyone with a screenshot of a ticket can use it. Only the first scan gets in, but there's no photo or ID check.
 - **Organizers are created by a script.** There is no admin screen to promote users or manage universities.
 - **No email.** Tickets live in the app only.
@@ -186,7 +192,8 @@ GitHub Actions runs the server tests and the client build on every push and pull
 
 ## Future improvements
 
-- Cancel an event with automatic refunds for every ticket.
+- Cancel an event with automatic refunds for every ticket, and let users cancel paid bookings with a refund.
+- A waitlist for full free events, offering a cancelled seat to the next person.
 - Email or WhatsApp tickets and reminders.
 - Seat sections with different prices, and accessible-seating flags.
 - An admin area for universities, communities and organizer roles.

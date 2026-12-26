@@ -4,7 +4,7 @@ const WebhookEvent = require('../models/WebhookEvent');
 const env = require('../config/env');
 const razorpayApi = require('../payments/razorpayApi');
 const { verifyCheckoutSignature, verifyWebhookSignature } = require('../payments/signatures');
-const { confirmPayment, INACTIVE_MESSAGES } = require('./bookingService');
+const { confirmPayment, INACTIVE_MESSAGES, FREE_MESSAGE } = require('./bookingService');
 const { AppError } = require('../middlewares/errorHandler');
 
 // What the checkout page needs to know. The key id is public by design.
@@ -17,6 +17,8 @@ function getConfig() {
 async function findMyRazorpayPayment(bookingId, userId) {
   const booking = await Booking.findOne({ _id: bookingId, user: userId });
   if (!booking) throw new AppError(404, 'Booking not found');
+  // Free: no Payment, and Razorpay never sees it (it refuses 0-amount orders).
+  if (booking.amountPaise === 0) throw new AppError(409, FREE_MESSAGE);
   const payment = await Payment.findOne({ booking: booking._id });
   if (payment.provider !== 'razorpay') throw new AppError(409, 'This booking does not use Razorpay');
   return { booking, payment };

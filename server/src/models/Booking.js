@@ -23,6 +23,9 @@ const bookingSchema = new mongoose.Schema(
     // holds only this code.
     ticketCode: String,
     checkedInAt: Date,
+    // Set only when the user cancels a confirmed free booking. Tells it apart
+    // from a pending booking that was replaced (also "cancelled", but hidden).
+    cancelledAt: Date,
     checkedInBy: { type: ObjectId, ref: 'User' },
   },
   { timestamps: true }

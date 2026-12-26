@@ -2,8 +2,9 @@ import { Timer } from 'lucide-react';
 import { formatPrice, formatTimeLeft } from '../format.js';
 import { ErrorMessage } from './StatusMessage.jsx';
 
-// Sticky bar under the seat map: my seats, time left, total, Reserve.
-export default function ReserveBar({ seats, msLeft, totalPaise, busy, onReserve, message, onDismiss }) {
+// Sticky bar under the seat map: my seats, time left, total, and the next
+// step: "Reserve" books a free event at once, paid events go to payment.
+export default function ReserveBar({ seats, msLeft, totalPaise, free, busy, onReserve, message, onDismiss }) {
   if (!seats.length && !message) return null;
   const urgent = seats.length > 0 && msLeft < 60_000;
   return (
@@ -28,7 +29,7 @@ export default function ReserveBar({ seats, msLeft, totalPaise, busy, onReserve,
                 <strong>{formatPrice(totalPaise)}</strong>
               </div>
               <button type="button" className="btn btn-primary btn-lg" disabled={busy} onClick={onReserve}>
-                Reserve {seats.length} {seats.length === 1 ? 'seat' : 'seats'}
+                {free ? `Reserve ${seats.length} ${seats.length === 1 ? 'seat' : 'seats'}` : 'Continue to payment'}
               </button>
             </>
           )}

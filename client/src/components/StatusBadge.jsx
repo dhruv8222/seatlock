@@ -5,6 +5,7 @@ const LOOK = {
   confirmed: ['Confirmed', 'good'],
   checked_in: ['Checked in', 'dark'],
   pending: ['Awaiting payment', 'warn'],
+  pending_free: ['Not reserved yet', 'warn'],
   expired: ['Expired', 'quiet'],
   cancelled: ['Cancelled', 'bad'],
   draft: ['Draft', 'warn'],

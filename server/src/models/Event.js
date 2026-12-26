@@ -22,6 +22,9 @@ const eventSchema = new mongoose.Schema(
     // Stage 2 generates the seats from these two numbers.
     rows: { type: Number, required: true, min: 1 },
     seatsPerRow: { type: Number, required: true, min: 1 },
+    // Most seats one person may hold or book for this event. 6 is also the
+    // most one checkout can take. Free events often use a lower limit.
+    maxSeatsPerUser: { type: Number, default: 6, min: 1, max: 6 },
     organizer: { type: ObjectId, ref: 'User', required: true, index: true },
 
     // ---- Stage 7A ----

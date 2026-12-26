@@ -66,7 +66,7 @@ function stepForServerError(message) {
   if (/title|venue|start time|cover/i.test(message)) return 0;
   if (/communit|category/i.test(message)) return 1;
   if (/registration|school|year|open to|eligib/i.test(message)) return 2;
-  if (/price|rows|seats|layout/i.test(message)) return 3;
+  if (/price|rows|seats|layout|limit/i.test(message)) return 3;
   return null;
 }
 
@@ -91,6 +91,7 @@ export default function EventForm({ event, onSubmit }) {
     priceRupees: event ? event.pricePaise / 100 : '',
     rows: event?.rows ?? 10,
     seatsPerRow: event?.seatsPerRow ?? 10,
+    maxSeatsPerUser: event?.maxSeatsPerUser ?? 6,
     status: event?.status ?? 'draft',
   });
   // { id, name }: the event's community, or my first one for a new event.
@@ -141,6 +142,7 @@ export default function EventForm({ event, onSubmit }) {
         pricePaise: Math.round(Number(form.priceRupees) * 100),
         rows: Number(form.rows),
         seatsPerRow: Number(form.seatsPerRow),
+        maxSeatsPerUser: form.maxSeatsPerUser,
         community: community.id,
         category: form.category,
         eligibility: {
@@ -295,6 +297,19 @@ export default function EventForm({ event, onSubmit }) {
               <FieldError id="ef-seatsPerRow-error">{errors.seatsPerRow}</FieldError>
             </div>
           </div>
+          <fieldset className="field">
+            <legend className="field-label">Seats per person</legend>
+            <div className="chips years" aria-describedby="ef-limit-hint">
+              {[1, 2, 3, 4, 5, 6].map((n) => (
+                <Chip key={n} type="radio" name="maxSeatsPerUser" checked={form.maxSeatsPerUser === n} onChange={() => set('maxSeatsPerUser', n)}>
+                  {n}
+                </Chip>
+              ))}
+            </div>
+            <span className="field-hint" id="ef-limit-hint">
+              The most seats one person can hold or book. Free events often use 1 or 2, so nobody takes a whole row.
+            </span>
+          </fieldset>
           <div className="capacity" role="status">
             <strong>{capacity}</strong> seats in rows A–{lastRow}
             {event && <span className="muted"> · Changing the layout is blocked while seats are held or booked.</span>}
@@ -312,7 +327,11 @@ export default function EventForm({ event, onSubmit }) {
               ['Registration opens', form.registrationOpensAt ? formatDate(form.registrationOpensAt) : 'When published'],
               ['Registration closes', form.registrationClosesAt ? formatDate(form.registrationClosesAt) : 'When it starts'],
             ]],
-            [3, [['Price', formatPrice(Math.round(Number(form.priceRupees) * 100))], ['Seats', `${capacity} (A–${lastRow})`]]],
+            [3, [
+              ['Price', formatPrice(Math.round(Number(form.priceRupees) * 100))],
+              ['Seats', `${capacity} (A–${lastRow})`],
+              ['Seats per person', `Up to ${form.maxSeatsPerUser}`],
+            ]],
           ].map(([target, items]) => (
             <section key={target} className="review-block">
               <div className="section-head">

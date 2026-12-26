@@ -27,10 +27,14 @@ export default function EventCard({ event, user, university }) {
           {event.venue}
         </span>
         <div className="event-card-foot">
-          <span className="price">
-            {formatPrice(event.pricePaise)}
-            {event.pricePaise > 0 && <small> / seat</small>}
-          </span>
+          {event.pricePaise === 0 ? (
+            <span className="badge good">Free</span>
+          ) : (
+            <span className="price">
+              {formatPrice(event.pricePaise)}
+              <small> / seat</small>
+            </span>
+          )}
           <EligibilityBadge event={event} user={user} />
         </div>
       </div>

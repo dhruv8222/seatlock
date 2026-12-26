@@ -53,6 +53,7 @@ function toBookingView(booking, now = new Date()) {
     createdAt: booking.createdAt,
     confirmedAt: booking.confirmedAt,
     checkedInAt: booking.checkedInAt,
+    cancelledAt: booking.cancelledAt,
   };
   // Only the owner ever gets this view, so the code is safe to include.
   if (view.status === 'confirmed') view.ticketCode = booking.ticketCode;
@@ -137,6 +138,11 @@ async function checkout(user, eventId, seatIds) {
       expiresAt: new Date(Math.min(...seats.map((seat) => seat.holdExpiresAt))),
     });
     await booking.save({ session });
+    // A free booking has no payment at all: it is confirmed with /reserve.
+    if (booking.amountPaise === 0) {
+      result = { booking, created: true };
+      return;
+    }
     // A Razorpay order is created later, when the user clicks Pay.
     const provider = env.paymentProvider;
     await Payment.create(
@@ -156,6 +162,37 @@ async function checkout(user, eventId, seatIds) {
   // Committed: a new booking shows up in the organizer's "recent bookings".
   if (result.created) publishActivity(eventId);
   return { booking: await populateView(result.booking), created: result.created };
+}
+
+// ---- Confirming (paid and free) ----
+
+// The one step that turns held seats into a booking. Runs inside the
+// caller's transaction. Re-checks every hold: if any seat no longer matches,
+// fewer seats are updated and it returns false. The caller then throws,
+// which undoes the seats that were updated: all or nothing.
+async function bookHeldSeats(booking, session) {
+  const now = new Date();
+  const seats = await Seat.updateMany(
+    {
+      _id: { $in: booking.seats },
+      event: booking.event,
+      status: 'held',
+      heldBy: booking.user,
+      holdExpiresAt: { $gt: now },
+    },
+    {
+      $set: { status: 'booked', booking: booking._id, bookedBy: booking.user },
+      $unset: { heldBy: 1, holdExpiresAt: 1 },
+    },
+    { session }
+  );
+  if (seats.modifiedCount !== booking.seats.length) return false;
+
+  booking.status = 'confirmed';
+  booking.confirmedAt = now;
+  booking.ticketCode = generateTicketCode();
+  await booking.save({ session });
+  return true;
 }
 
 // ---- Payment ----
@@ -196,26 +233,6 @@ async function confirmPayment(orderId, paymentId, paid) {
         throw new AppError(409, refundMessage + REFUND_NOTE);
       }
 
-      // Re-check every hold. If any seat no longer matches, fewer seats are
-      // updated, and throwing undoes the ones that were.
-      const now = new Date();
-      const seats = await Seat.updateMany(
-        {
-          _id: { $in: booking.seats },
-          event: booking.event,
-          status: 'held',
-          heldBy: booking.user,
-          holdExpiresAt: { $gt: now },
-        },
-        { $set: { status: 'booked', booking: booking._id }, $unset: { heldBy: 1, holdExpiresAt: 1 } },
-        { session }
-      );
-      if (seats.modifiedCount !== booking.seats.length) {
-        holdsExpired = true;
-        refundMessage = HOLDS_EXPIRED_MESSAGE;
-        throw new AppError(409, HOLDS_EXPIRED_MESSAGE + REFUND_NOTE);
-      }
-
       const updated = await Payment.updateOne(
         { _id: payment._id, status: { $in: ['created', 'failed'] } },
         { $set: { status: 'paid', paymentId } },
@@ -223,10 +240,12 @@ async function confirmPayment(orderId, paymentId, paid) {
       );
       if (updated.modifiedCount !== 1) throw new AppError(409, 'This payment was already processed');
 
-      booking.status = 'confirmed';
-      booking.confirmedAt = now;
-      booking.ticketCode = generateTicketCode();
-      await booking.save({ session });
+      // Throwing here also undoes the payment update above.
+      if (!(await bookHeldSeats(booking, session))) {
+        holdsExpired = true;
+        refundMessage = HOLDS_EXPIRED_MESSAGE;
+        throw new AppError(409, HOLDS_EXPIRED_MESSAGE + REFUND_NOTE);
+      }
       confirmedNow = true;
     });
   } catch (err) {
@@ -244,11 +263,91 @@ async function confirmPayment(orderId, paymentId, paid) {
   return populateView(booking);
 }
 
+// ---- Free bookings ----
+
+const FREE_MESSAGE = 'This booking is free, so there is nothing to pay. Reserve your seats instead.';
+
+// Confirms a free booking: the same all-or-nothing step as a payment, with
+// no Payment and no provider. Safe to call twice or at the same time: the
+// second call finds the booking confirmed and returns it.
+async function reserveFreeBooking(bookingId, userId) {
+  let booking;
+  let holdsExpired = false;
+  let confirmedNow = false;
+  try {
+    await mongoose.connection.transaction(async (session) => {
+      holdsExpired = false;
+      confirmedNow = false;
+      booking = await Booking.findOne({ _id: bookingId, user: userId }).session(session);
+      if (!booking) throw new AppError(404, 'Booking not found');
+      if (booking.amountPaise !== 0) throw new AppError(409, 'This booking has to be paid for');
+      if (booking.status === 'confirmed') return; // reserved already: same booking
+      if (booking.status !== 'pending') throw new AppError(409, INACTIVE_MESSAGES[booking.status]);
+
+      if (!(await bookHeldSeats(booking, session))) {
+        holdsExpired = true;
+        throw new AppError(409, HOLDS_EXPIRED_MESSAGE);
+      }
+      confirmedNow = true;
+    });
+  } catch (err) {
+    // Rolled back: nothing was booked. Mark it so it can't be tried again.
+    if (holdsExpired) await Booking.updateOne({ _id: booking._id, status: 'pending' }, { status: 'expired' });
+    throw err;
+  }
+
+  // Committed. Same message as a paid booking: these seats are now booked.
+  if (confirmedNow) await publishSeats(booking.event, booking.seats);
+  return populateView(booking);
+}
+
+// A user gives back a confirmed FREE booking before the event starts.
+// Paid bookings would need a refund, so they can't be cancelled yet.
+async function cancelFreeBooking(bookingId, userId) {
+  let booking;
+  let cancelledNow = false;
+  await mongoose.connection.transaction(async (session) => {
+    cancelledNow = false;
+    booking = await Booking.findOne({ _id: bookingId, user: userId }).populate(EVENT_SUMMARY).session(session);
+    if (!booking) throw new AppError(404, 'Booking not found');
+    if (booking.amountPaise !== 0) throw new AppError(409, "Paid bookings can't be cancelled yet");
+    if (booking.status === 'cancelled' && booking.cancelledAt) return; // cancelled already
+    if (booking.status !== 'confirmed') throw new AppError(409, 'Only a confirmed booking can be cancelled');
+    if (booking.checkedInAt) throw new AppError(409, 'This ticket was already used at check-in');
+    if (booking.event.startsAt <= new Date()) throw new AppError(409, 'This event has already started');
+
+    // The filter repeats the checks, so a check-in at the same moment and
+    // this cancel can't both succeed: whichever writes second conflicts.
+    const updated = await Booking.updateOne(
+      { _id: booking._id, status: 'confirmed', checkedInAt: { $exists: false } },
+      { $set: { status: 'cancelled', cancelledAt: new Date() } },
+      { session }
+    );
+    if (updated.modifiedCount !== 1) throw new AppError(409, 'This booking just changed. Please reload.');
+
+    await Seat.updateMany(
+      { _id: { $in: booking.seats }, status: 'booked', booking: booking._id },
+      { $set: { status: 'available' }, $unset: { booking: 1, bookedBy: 1 } },
+      { session }
+    );
+    cancelledNow = true;
+  });
+
+  // Committed: the seat map shows the seats as free, the dashboard refreshes.
+  const eventId = booking.event._id;
+  if (cancelledNow) {
+    await publishSeats(eventId, booking.seats);
+    publishActivity(eventId);
+  }
+  return populateView(await Booking.findById(booking._id));
+}
+
 // Simulated payment: tests, CI, and running without Razorpay keys.
 async function simulatePayment(bookingId, userId, outcome) {
   // Including user in the query means other people's bookings are "not found".
   const booking = await Booking.findOne({ _id: bookingId, user: userId });
   if (!booking) throw new AppError(404, 'Booking not found');
+  if (booking.amountPaise === 0) throw new AppError(409, FREE_MESSAGE);
   const payment = await Payment.findOne({ booking: booking._id });
   // A Razorpay booking can only be paid through Razorpay, with a signature.
   if (payment.provider !== 'simulated') throw new AppError(404, 'Route not found');
@@ -273,7 +372,11 @@ async function simulatePayment(bookingId, userId, outcome) {
 // ---- Reading ----
 
 async function getMyBookings(userId) {
-  const bookings = await Booking.find({ user: userId, status: { $ne: 'cancelled' } })
+  // A replaced pending booking is hidden; one the user cancelled is shown.
+  const bookings = await Booking.find({
+    user: userId,
+    $or: [{ status: { $ne: 'cancelled' } }, { cancelledAt: { $exists: true } }],
+  })
     .sort({ createdAt: -1 })
     .populate(EVENT_SUMMARY);
   const now = new Date();
@@ -293,4 +396,14 @@ async function getBooking(bookingId, userId) {
   return populateView(booking);
 }
 
-module.exports = { INACTIVE_MESSAGES, checkout, confirmPayment, simulatePayment, getMyBookings, getBooking };
+module.exports = {
+  INACTIVE_MESSAGES,
+  FREE_MESSAGE,
+  checkout,
+  confirmPayment,
+  reserveFreeBooking,
+  cancelFreeBooking,
+  simulatePayment,
+  getMyBookings,
+  getBooking,
+};

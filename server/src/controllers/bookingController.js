@@ -21,4 +21,14 @@ async function pay(req, res) {
   res.json({ booking });
 }
 
-module.exports = { checkout, listMyBookings, getBooking, pay };
+async function reserve(req, res) {
+  const booking = await bookingService.reserveFreeBooking(req.params.id, req.user._id);
+  res.json({ booking });
+}
+
+async function cancel(req, res) {
+  const booking = await bookingService.cancelFreeBooking(req.params.id, req.user._id);
+  res.json({ booking });
+}
+
+module.exports = { checkout, listMyBookings, getBooking, pay, reserve, cancel };

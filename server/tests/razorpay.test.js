@@ -356,7 +356,8 @@ describe('webhook', () => {
 // ---- Both paths at once ----
 
 test('client verify and webhook at the same moment book once', async () => {
-  for (let round = 0; round < 5; round++) {
+  // 3 rounds of 2 seats: booked seats count toward the 6-seat limit.
+  for (let round = 0; round < 3; round++) {
     const list = [seats[round * 2], seats[round * 2 + 1]];
     const { bookingId, orderId } = await bookingWithOrder(list);
     const payment = razorpayPayment(orderId, 2 * PRICE);
@@ -378,7 +379,7 @@ test('client verify and webhook at the same moment book once', async () => {
       expect(String(s.booking)).toBe(bookingId);
     }
   }
-  expect(await Booking.countDocuments({ status: 'confirmed' })).toBe(5);
+  expect(await Booking.countDocuments({ status: 'confirmed' })).toBe(3);
   expect(razorpayApi.refundPayment).not.toHaveBeenCalled();
 });
 

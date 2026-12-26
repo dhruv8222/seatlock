@@ -755,6 +755,10 @@ select { max-width: 100%; text-overflow: ellipsis; }
   color: var(--ink);
   font-weight: 800;
 }
+/* "Cancel this booking?" under a free ticket */
+.cancel-confirm { display: grid; gap: var(--s-3); border: 1.5px solid var(--danger-soft); }
+.cancel-confirm h2 { font-size: 1.25rem; }
+.ticket-status p { max-width: 32ch; }
 .ticket-status { display: grid; justify-items: center; gap: var(--s-2); padding: var(--s-2) var(--s-6) var(--s-6); text-align: center; }
 .ticket-cover { height: 132px; }
 .ticket-top .badge { justify-self: start; }
