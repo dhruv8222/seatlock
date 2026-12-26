@@ -127,7 +127,25 @@ function validateRazorpayVerify(req, res, next) {
   next();
 }
 
+function validateVolunteer(req, res, next) {
+  req.body = { email: cleanEmail((req.body || {}).email) };
+  next();
+}
+
+// Only checks it is text. The service decides if it is a real code, after
+// checking the user may check in for this event.
+function validateCheckIn(req, res, next) {
+  const { ticketCode } = req.body || {};
+  if (typeof ticketCode !== 'string' || ticketCode.length > 100) {
+    throw new AppError(400, 'Enter a ticket code');
+  }
+  req.body = { ticketCode };
+  next();
+}
+
 module.exports = {
+  validateVolunteer,
+  validateCheckIn,
   validateRegister,
   validateRazorpayVerify,
   validateCheckout,

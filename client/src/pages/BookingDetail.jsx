@@ -17,6 +17,18 @@ export default function BookingDetail() {
       .catch((err) => setError(err.message));
   }, [id]);
 
+  // While the ticket waits to be scanned, check every 10 seconds, so the
+  // attendee sees "Checked in" without reloading.
+  const waitingForScan = booking?.status === 'confirmed' && !booking.checkedInAt;
+  useEffect(() => {
+    if (!waitingForScan) return;
+    const timer = setInterval(() => {
+      if (document.visibilityState !== 'visible') return;
+      api(`/bookings/${id}`).then((data) => setBooking(data.booking)).catch(() => {});
+    }, 10_000);
+    return () => clearInterval(timer);
+  }, [waitingForScan, id]);
+
   if (error) {
     return (
       <EmptyState
@@ -38,8 +50,12 @@ export default function BookingDetail() {
         <div className="success-header">
           <span className="success-icon" aria-hidden="true">✓</span>
           <div>
-            <h1>You're booked!</h1>
-            <p>Your seats are confirmed. Show this ticket at the venue.</p>
+            <h1>{booking.checkedInAt ? "You're checked in" : "You're booked!"}</h1>
+            <p>
+              {booking.checkedInAt
+                ? 'Enjoy the event!'
+                : 'Your seats are confirmed. Show the QR code below at the venue.'}
+            </p>
           </div>
         </div>
       ) : (

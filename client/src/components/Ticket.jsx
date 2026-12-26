@@ -1,4 +1,5 @@
-import { formatDate, formatPrice } from '../format.js';
+import { formatDate, formatPrice, formatTicketCode, formatTime } from '../format.js';
+import TicketQr from './TicketQr.jsx';
 
 // A booking drawn as a ticket. Used by the checkout and confirmation pages.
 export default function Ticket({ booking }) {
@@ -28,16 +29,27 @@ export default function Ticket({ booking }) {
             <dd>{booking.seatLabels.join(', ')}</dd>
           </div>
           <div>
-            <dt>{paid ? 'Paid (simulated)' : 'Total'}</dt>
+            <dt>{paid ? 'Paid' : 'Total'}</dt>
             <dd className="ticket-amount">{formatPrice(booking.amountPaise)}</dd>
           </div>
-          {paid && (
-            <div className="full">
-              <dt>Booking ID</dt>
-              <dd><code>{booking.id}</code></dd>
-            </div>
-          )}
         </dl>
+
+        {paid && booking.ticketCode && (
+          <div className="ticket-entry">
+            {booking.checkedInAt ? (
+              <p className="checked-in-stamp" role="status">
+                <span aria-hidden="true">✓</span> Checked in at {formatTime(booking.checkedInAt)}
+              </p>
+            ) : (
+              <p className="ticket-entry-hint">Show this QR code at the entrance.</p>
+            )}
+            <TicketQr code={booking.ticketCode} />
+            <p className="ticket-code">
+              <span className="ticket-code-label">Ticket code</span>
+              <code>{formatTicketCode(booking.ticketCode)}</code>
+            </p>
+          </div>
+        )}
       </div>
     </article>
   );

@@ -1,8 +1,10 @@
 // An error with an HTTP status. Throw it anywhere and errorHandler replies.
+// details (optional) are extra JSON fields, e.g. { reason: 'wrong_event' }.
 class AppError extends Error {
-  constructor(status, message) {
+  constructor(status, message, details = {}) {
     super(message);
     this.status = status;
+    this.details = details;
   }
 }
 
@@ -23,7 +25,9 @@ function errorHandler(err, req, res, next) {
   }
 
   // Our own errors have messages written for users, even a 502.
-  if (err instanceof AppError) return res.status(err.status).json({ message: err.message });
+  if (err instanceof AppError) {
+    return res.status(err.status).json({ message: err.message, ...err.details });
+  }
 
   const status = err.status || 500;
   if (status >= 500) {

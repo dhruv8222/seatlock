@@ -19,6 +19,11 @@ const bookingSchema = new mongoose.Schema(
     // re-checks the real holds on the seats.
     expiresAt: { type: Date, required: true },
     confirmedAt: Date,
+    // Stage 6. Set in the same save that confirms the booking. The QR
+    // holds only this code.
+    ticketCode: String,
+    checkedInAt: Date,
+    checkedInBy: { type: ObjectId, ref: 'User' },
   },
   { timestamps: true }
 );
@@ -31,5 +36,10 @@ bookingSchema.index(
 );
 bookingSchema.index({ user: 1, createdAt: -1 }); // My Bookings
 bookingSchema.index({ status: 1, expiresAt: 1 }); // cleanup job
+// Unique where it is set: only confirmed bookings have a code.
+bookingSchema.index(
+  { ticketCode: 1 },
+  { unique: true, partialFilterExpression: { ticketCode: { $type: 'string' } } }
+);
 
 module.exports = mongoose.model('Booking', bookingSchema);

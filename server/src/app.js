@@ -6,6 +6,7 @@ const eventRoutes = require('./routes/eventRoutes');
 const bookingRoutes = require('./routes/bookingRoutes');
 const seatRoutes = require('./routes/seatRoutes');
 const paymentRoutes = require('./routes/paymentRoutes');
+const checkInRoutes = require('./routes/checkInRoutes');
 const { notFound, errorHandler } = require('./middlewares/errorHandler');
 const { isProduction } = require('./config/env');
 
@@ -21,6 +22,7 @@ app.use('/api/auth', authRoutes);
 app.use('/api/events', eventRoutes);
 app.use('/api/events/:eventId/seats', seatRoutes);
 app.use('/api/bookings', bookingRoutes);
+app.use('/api/check-in', checkInRoutes);
 
 // In production, Express also serves the built React app (npm run build in
 // /client), so the site, the API and Socket.IO all use one domain and port.

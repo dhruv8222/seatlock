@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { api } from '../api.js';
 import SeatMap from '../components/SeatMap.jsx';
+import VolunteerManager from '../components/VolunteerManager.jsx';
 import { EmptyState, ErrorMessage, Loading } from '../components/StatusMessage.jsx';
 import { useAuth } from '../context/AuthContext.jsx';
 import { formatDate, formatPrice } from '../format.js';
@@ -69,6 +70,7 @@ export default function EventDetail() {
         {deleteError && <div className="after-ticket"><ErrorMessage>{deleteError}</ErrorMessage></div>}
       </section>
 
+      {isOwner && <VolunteerManager eventId={id} />}
       <SeatMap eventId={id} pricePaise={event.pricePaise} />
     </>
   );

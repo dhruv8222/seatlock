@@ -8,6 +8,7 @@ const { AppError } = require('../middlewares/errorHandler');
 const { publishSeats } = require('../realtime/broadcast');
 const { markForRefund } = require('./refundService');
 const env = require('../config/env');
+const { generateTicketCode } = require('../utils/ticketCode');
 
 const HOLDS_EXPIRED_MESSAGE =
   'One or more of your holds expired, so nothing was booked. Please choose your seats again.';
@@ -38,7 +39,10 @@ function toBookingView(booking, now = new Date()) {
     amountPaise: booking.amountPaise,
     createdAt: booking.createdAt,
     confirmedAt: booking.confirmedAt,
+    checkedInAt: booking.checkedInAt,
   };
+  // Only the owner ever gets this view, so the code is safe to include.
+  if (view.status === 'confirmed') view.ticketCode = booking.ticketCode;
   if (view.status === 'pending') view.expiresInMs = booking.expiresAt - now;
   return view;
 }
@@ -204,6 +208,7 @@ async function confirmPayment(orderId, paymentId, paid) {
 
       booking.status = 'confirmed';
       booking.confirmedAt = now;
+      booking.ticketCode = generateTicketCode();
       await booking.save({ session });
       confirmedNow = true;
     });
@@ -259,8 +264,15 @@ async function getMyBookings(userId) {
 }
 
 async function getBooking(bookingId, userId) {
-  const booking = await Booking.findOne({ _id: bookingId, user: userId });
+  let booking = await Booking.findOne({ _id: bookingId, user: userId });
   if (!booking) throw new AppError(404, 'Booking not found');
+
+  // Confirmed before stage 6, so no code yet. The filter means two tabs
+  // opening it at once can't save two different codes.
+  if (booking.status === 'confirmed' && !booking.ticketCode) {
+    await Booking.updateOne({ _id: booking._id, ticketCode: { $exists: false } }, { ticketCode: generateTicketCode() });
+    booking = await Booking.findById(booking._id);
+  }
   return populateView(booking);
 }
 

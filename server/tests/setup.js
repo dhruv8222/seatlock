@@ -1,6 +1,9 @@
 // Runs before each test file. Uses a temporary MongoDB, never Atlas.
 process.env.JWT_SECRET = 'test-secret';
 process.env.NODE_ENV = 'test';
+// Tests never depend on your .env: payments are simulated unless a test file
+// switches them (razorpay.test.js does, with dummy keys and no network).
+process.env.PAYMENT_PROVIDER = 'simulated';
 
 const os = require('os');
 const mongoose = require('mongoose');

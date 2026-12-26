@@ -1,5 +1,6 @@
 const mongoose = require('mongoose');
 const Event = require('../models/Event');
+const Volunteer = require('../models/Volunteer');
 const { createSeats, deleteSeats } = require('./seatService');
 const { AppError } = require('../middlewares/errorHandler');
 const { publishSeatsReset, publishEventDeleted } = require('../realtime/broadcast');
@@ -64,9 +65,10 @@ async function deleteEvent(eventId, userId) {
   await mongoose.connection.transaction(async (session) => {
     const event = await findOwnedEvent(eventId, userId, session);
     await deleteSeats(eventId, session); // throws 409 if any seat is in use
+    await Volunteer.deleteMany({ event: eventId }, { session });
     await event.deleteOne({ session });
   });
   publishEventDeleted(eventId);
 }
 
-module.exports = { listUpcomingEvents, getEvent, createEvent, updateEvent, deleteEvent };
+module.exports = { findOwnedEvent, listUpcomingEvents, getEvent, createEvent, updateEvent, deleteEvent };
