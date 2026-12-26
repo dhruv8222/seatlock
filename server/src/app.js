@@ -1,5 +1,6 @@
 const path = require('path');
 const express = require('express');
+const mongoose = require('mongoose');
 const cookieParser = require('cookie-parser');
 const authRoutes = require('./routes/authRoutes');
 const eventRoutes = require('./routes/eventRoutes');
@@ -14,6 +15,13 @@ const { notFound, errorHandler } = require('./middlewares/errorHandler');
 const { isProduction } = require('./config/env');
 
 const app = express();
+
+// For Docker's HEALTHCHECK and hosting platforms. No login, no query: it only
+// reports whether we are connected to MongoDB (readyState 1 = connected).
+app.get('/api/health', (req, res) => {
+  const up = mongoose.connection.readyState === 1;
+  res.status(up ? 200 : 503).json({ ok: up, db: up ? 'up' : 'down' });
+});
 
 // Before express.json(): the webhook needs the raw body to check its signature.
 app.use('/api/payments', paymentRoutes);

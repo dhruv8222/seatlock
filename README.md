@@ -53,6 +53,7 @@ SeatLock makes the seat map the single source of truth: a seat can only ever bel
 | QR | `qrcode` to draw tickets, `jsqr` to read the camera |
 | Tests | Jest, Supertest, socket.io-client, mongodb-memory-server |
 | CI | GitHub Actions |
+| Containers | Docker (multi-stage image, non-root), Docker Compose with a MongoDB replica set for local use |
 
 JavaScript only. In production one Express server serves the API, Socket.IO and the built React app from the same domain and port.
 
@@ -137,6 +138,33 @@ npm run dev              # API on :4000 and the app on http://localhost:5173
 
 The per-folder scripts still work (`npm run dev` inside `server/` or `client/`).
 
+## Run with Docker
+
+The quickest way to run SeatLock: Docker starts the app and its own MongoDB (a single-node replica set, because transactions need one). Nothing else to install.
+
+```bash
+cp server/.env.example server/.env    # then fill it in (JWT_SECRET at least)
+docker compose up -d --build          # build the image, start MongoDB and the app
+docker compose run --rm app npm run migrate:universities   # once: university, schools, default community
+docker compose run --rm app npm run seed                   # once: the first organizer (SEED_ORGANIZER_*)
+```
+
+Then open **http://localhost:4000**: the app, the API and Socket.IO all use that one port.
+
+| Command | What it does |
+|---|---|
+| `docker compose ps` | Shows both services and whether they are healthy |
+| `docker compose logs -f app` | Follows the server's log |
+| `docker compose down` | Stops everything. Your data stays in the `mongo-data` volume |
+| `docker compose down -v` | Stops everything **and deletes the database** |
+
+Good to know:
+
+- **Secrets stay out of the image.** `.env` files are excluded by `.dockerignore`. Compose reads `server/.env` when the container starts. In Docker the app always uses the bundled MongoDB: compose sets `MONGODB_URI`, `NODE_ENV=production` and `PORT=4000`, which win over the same names in `server/.env`.
+- **Deploying the image elsewhere** (Render, Railway, a VM): build it from this folder and pass `MONGODB_URI` (for example your Atlas string), `JWT_SECRET` and the payment variables as environment variables when it starts. It listens on `PORT` (default 4000) and has a health check at `/api/health`.
+- **Cookies need HTTPS outside localhost.** The image runs with `NODE_ENV=production`, so the login cookie is marked secure. Chrome and Firefox accept it on `http://localhost`. On any other address (such as your laptop's LAN IP) put HTTPS in front, or logins won't stick.
+- **Seeing the data in Compass:** the database is reachable only inside Docker. To open it from your machine, add `ports: ["27017:27017"]` under `mongo` and connect to `mongodb://localhost:27017/?directConnection=true`.
+
 ### Environment variables
 
 Set in `server/.env` (names only; never commit real values):
@@ -175,7 +203,7 @@ npm test
 
 The server tests start a temporary in-memory MongoDB replica set: they never touch Atlas, never use the network (Razorpay calls are faked), and need no secrets. They cover the 100-way seat race, holds and expiry, checkout and payment idempotency, free bookings (reserve, cancel and the per-event seat limit under parallel requests), webhooks and refunds, live Socket.IO messages, check-in races, tenancy and eligibility, the dashboard numbers and access rules, and profile validation.
 
-GitHub Actions runs the server tests and the client build on every push and pull request to `main`.
+GitHub Actions runs the server tests, the client build and a Docker image build on every push and pull request to `main`. The Docker job also starts the image next to a temporary MongoDB and checks that `/api/health` answers 200. Nothing is pushed anywhere.
 
 ## Known limitations
 

@@ -1,0 +1,49 @@
+# Local setup: the app and its own MongoDB. Start with:
+#   docker compose up -d --build
+# One-off scripts, in a temporary container from the same image:
+#   docker compose run --rm app npm run migrate:universities
+#   docker compose run --rm app npm run seed
+
+services:
+  mongo:
+    image: mongo:8
+    # A single-node replica set: MongoDB transactions need a replica set.
+    command: ["--replSet", "rs0", "--bind_ip_all"]
+    volumes:
+      - mongo-data:/data/db
+    # Turns on the replica set the first time (rs.status() fails until then),
+    # then just reports that it is running. Safe to run again and again.
+    healthcheck:
+      test:
+        - CMD
+        - mongosh
+        - --quiet
+        - --eval
+        - "try { rs.status().ok } catch (e) { rs.initiate({ _id: 'rs0', members: [{ _id: 0, host: 'mongo:27017' }] }).ok }"
+      interval: 5s
+      timeout: 10s
+      start_period: 20s
+      retries: 10
+    restart: unless-stopped
+
+  app:
+    build: .
+    init: true
+    ports:
+      - "4000:4000"
+    # Your secrets, read when the container starts, never copied into the image.
+    env_file:
+      - path: server/.env
+        required: false
+    # These win over server/.env: in Docker the app always uses this MongoDB.
+    environment:
+      MONGODB_URI: mongodb://mongo:27017/seatlock?replicaSet=rs0
+      NODE_ENV: production
+      PORT: "4000"
+    depends_on:
+      mongo:
+        condition: service_healthy
+    restart: unless-stopped
+
+volumes:
+  mongo-data:

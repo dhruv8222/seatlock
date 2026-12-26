@@ -52,7 +52,8 @@ GET /api/events/:id/dashboard); PATCH /api/me edits name, school and year.
 
 ## Rules
 - Build only the stage I ask for, then stop.
-- No Redis, Docker, TypeScript or extra libraries without asking.
+- No Redis, TypeScript or extra libraries without asking. Docker is
+  approved for local setup and deployment.
 - Keep code simple enough for me to explain in an interview.
 - Never run git commit or git push. Suggest a commit message instead.
 - Never print or ask for secrets. I fill in .env myself.

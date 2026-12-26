@@ -55,3 +55,38 @@ jobs:
 
       - run: npm ci
       - run: npm run build
+
+  docker:
+    name: Docker image
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+
+      # Built only to prove the Dockerfile works. Nothing is pushed.
+      - name: Build the image
+        run: docker build -t seatlock:ci .
+
+      - name: Start it next to a temporary MongoDB
+        run: |
+          docker network create ci
+          docker run -d --name mongo --network ci mongo:8 --replSet rs0 --bind_ip_all
+          # Turn on the replica set, retrying until mongod is ready.
+          timeout 90 bash -c 'until docker exec mongo mongosh --quiet --eval "try { rs.status().ok } catch (e) { rs.initiate({ _id: \"rs0\", members: [{ _id: 0, host: \"mongo:27017\" }] }).ok }" 2>/dev/null | grep -q 1; do sleep 2; done'
+          # A throwaway JWT secret, only for this check.
+          docker run -d --name app --network ci -p 4000:4000 \
+            -e MONGODB_URI='mongodb://mongo:27017/seatlock?replicaSet=rs0' \
+            -e JWT_SECRET=ci-only-not-a-real-secret \
+            seatlock:ci
+
+      - name: /api/health answers 200
+        run: |
+          for i in $(seq 1 30); do
+            curl -fsS http://localhost:4000/api/health && exit 0
+            sleep 2
+          done
+          exit 1
+
+      - name: Server log (on failure)
+        if: failure()
+        run: docker logs app

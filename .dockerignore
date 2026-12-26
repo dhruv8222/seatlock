@@ -1,0 +1,11 @@
+# Never sent to Docker, so they can't end up in the image.
+**/node_modules
+**/.env
+**/.env.*
+.git
+.github
+server/tests
+**/coverage
+client/dist
+**/*.log
+**/.DS_Store
