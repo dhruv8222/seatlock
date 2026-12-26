@@ -18,8 +18,12 @@ async function call(method, path, body, extraHeaders = {}) {
     signal: AbortSignal.timeout(10_000),
   });
   const data = await res.json().catch(() => null);
+  // One request, no automatic retry. The status goes with the error, so a
+  // caller can tell "Razorpay is busy" (429) from other failures.
   if (!res.ok) {
-    throw new Error(`Razorpay ${method} ${path} failed (${res.status}): ${data?.error?.description ?? 'no details'}`);
+    const error = new Error(`Razorpay ${method} ${path} failed (${res.status}): ${data?.error?.description ?? 'no details'}`);
+    error.status = res.status;
+    throw error;
   }
   return data;
 }

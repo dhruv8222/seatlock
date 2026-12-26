@@ -24,6 +24,10 @@ async function findMyRazorpayPayment(bookingId, userId) {
 
 // ---- Step 1: create the order (or reuse it) ----
 
+// Razorpay replied 429 (too many requests). We don't retry by ourselves:
+// retrying straight away only adds to the load. The user can click Pay again.
+const RAZORPAY_BUSY = 'Payment is busy, please try again in a minute.';
+
 async function createRazorpayOrder(bookingId, userId) {
   const { booking, payment } = await findMyRazorpayPayment(bookingId, userId);
   if (booking.status === 'confirmed') throw new AppError(409, 'This booking is already paid');
@@ -40,6 +44,8 @@ async function createRazorpayOrder(bookingId, userId) {
       order = await razorpayApi.createOrder({ amountPaise: payment.amountPaise, bookingId: String(booking._id) });
     } catch (err) {
       console.error(err.message);
+      // 503: the problem is upstream and temporary, not in the user's request.
+      if (err.status === 429) throw new AppError(503, RAZORPAY_BUSY);
       throw new AppError(502, 'We could not start the payment. Please try again.');
     }
     // Saved only if no order is saved yet. If two clicks raced, the first

@@ -163,6 +163,57 @@ describe('creating the Razorpay order', () => {
     expect(a.body.orderId).toBe(b.body.orderId);
   });
 
+  test('a retry after a failed payment attempt reuses the same order', async () => {
+    const { bookingId, orderId } = await bookingWithOrder([seats[0]]);
+    await webhook('payment.failed', razorpayPayment(orderId, PRICE, { status: 'failed' })).expect(200);
+
+    const retry = await me.agent.post(`/api/bookings/${bookingId}/razorpay-order`).expect(200);
+
+    expect(retry.body.orderId).toBe(orderId);
+    expect(razorpayApi.createOrder).toHaveBeenCalledTimes(1);
+  });
+
+  test('a 429 from Razorpay gives a clear "busy" message, is not retried, and the next click works', async () => {
+    await holdSeats(me.agent, eventId, [seats[0]]);
+    const checkout = await me.agent
+      .post('/api/bookings/checkout')
+      .send({ eventId, seatIds: [String(seats[0]._id)] })
+      .expect(201);
+    const bookingId = checkout.body.booking.id;
+    const url = `/api/bookings/${bookingId}/razorpay-order`;
+    const tooMany = Object.assign(new Error('Razorpay POST /orders failed (429): Too many requests'), { status: 429 });
+    razorpayApi.createOrder.mockRejectedValueOnce(tooMany);
+    const log = jest.spyOn(console, 'error').mockImplementation(() => {});
+
+    const busy = await me.agent.post(url).expect(503);
+
+    expect(busy.body.message).toBe('Payment is busy, please try again in a minute.');
+    expect(razorpayApi.createOrder).toHaveBeenCalledTimes(1); // no automatic retry
+    expect((await Payment.findOne({ booking: bookingId })).orderId).toBeUndefined();
+    expect((await Booking.findById(bookingId)).status).toBe('pending'); // the seats stay held
+
+    // The user clicks Pay again later: now an order is created and saved.
+    const ok = await me.agent.post(url).expect(200);
+    expect(razorpayApi.createOrder).toHaveBeenCalledTimes(2);
+    expect((await Payment.findOne({ booking: bookingId })).orderId).toBe(ok.body.orderId);
+    log.mockRestore();
+  });
+
+  test('other Razorpay failures keep the general message', async () => {
+    await holdSeats(me.agent, eventId, [seats[0]]);
+    const checkout = await me.agent
+      .post('/api/bookings/checkout')
+      .send({ eventId, seatIds: [String(seats[0]._id)] })
+      .expect(201);
+    razorpayApi.createOrder.mockRejectedValueOnce(Object.assign(new Error('Razorpay POST /orders failed (500)'), { status: 500 }));
+    const log = jest.spyOn(console, 'error').mockImplementation(() => {});
+
+    const res = await me.agent.post(`/api/bookings/${checkout.body.booking.id}/razorpay-order`).expect(502);
+
+    expect(res.body.message).toBe('We could not start the payment. Please try again.');
+    log.mockRestore();
+  });
+
   test('the simulated pay route is refused for a Razorpay booking', async () => {
     const { bookingId } = await bookingWithOrder([seats[0]]);
     await me.agent.post(`/api/bookings/${bookingId}/pay`).send({ outcome: 'success' }).expect(404);
