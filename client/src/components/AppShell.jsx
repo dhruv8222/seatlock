@@ -5,7 +5,7 @@ import Avatar from './Avatar.jsx';
 
 // Creating or editing an event is organizer work, so it lights up "My events"
 // rather than "Events".
-const isManagePath = (path) => path === '/my-events' || path === '/events/new' || path.endsWith('/edit');
+const isManagePath = (path) => path.startsWith('/my-events') || path === '/events/new' || path.endsWith('/edit');
 
 // Which links this person sees. Organizers get "Manage", volunteers "Scan".
 // `active` says when a link is the current page.

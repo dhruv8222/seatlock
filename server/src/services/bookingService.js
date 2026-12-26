@@ -4,7 +4,7 @@ const Booking = require('../models/Booking');
 const Payment = require('../models/Payment');
 const Seat = require('../models/Seat');
 const { AppError } = require('../middlewares/errorHandler');
-const { publishSeats } = require('../realtime/broadcast');
+const { publishSeats, publishActivity } = require('../realtime/broadcast');
 const { markForRefund } = require('./refundService');
 const env = require('../config/env');
 const { generateTicketCode } = require('../utils/ticketCode');
@@ -13,7 +13,11 @@ const { assertEligible } = require('./eligibility');
 
 // The event of MY booking. Bookings are always found by owner first, so
 // this populate may skip the university filter (see universityScoped.js).
-const EVENT_SUMMARY = { path: 'event', select: 'title venue startsAt status', options: { allUniversities: true } };
+const EVENT_SUMMARY = {
+  path: 'event',
+  select: 'title venue startsAt status category coverImageUrl',
+  options: { allUniversities: true },
+};
 
 const HOLDS_EXPIRED_MESSAGE =
   'One or more of your holds expired, so nothing was booked. Please choose your seats again.';
@@ -39,6 +43,10 @@ function toBookingView(booking, now = new Date()) {
       title: event.title,
       venue: event.venue,
       startsAt: event.startsAt,
+      // Tickets show the cover, and "Event cancelled" when it was.
+      status: event.status,
+      category: event.category,
+      coverImageUrl: event.coverImageUrl ?? null,
     },
     seatLabels: booking.seatLabels,
     amountPaise: booking.amountPaise,
@@ -145,6 +153,8 @@ async function checkout(user, eventId, seatIds) {
     result = { booking, created: true };
   });
 
+  // Committed: a new booking shows up in the organizer's "recent bookings".
+  if (result.created) publishActivity(eventId);
   return { booking: await populateView(result.booking), created: result.created };
 }
 
@@ -225,7 +235,7 @@ async function confirmPayment(orderId, paymentId, paid) {
       await Booking.updateOne({ _id: booking._id, status: 'pending' }, { status: 'expired' });
     }
     // Money arrived for nothing: record it and refund it (only once).
-    if (refundMessage) await markForRefund(payment._id, paymentId);
+    if (refundMessage && (await markForRefund(payment._id, paymentId))) publishActivity(booking.event);
     throw err;
   }
 

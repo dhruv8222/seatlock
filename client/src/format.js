@@ -3,6 +3,15 @@ export function formatPrice(paise) {
   return (paise / 100).toLocaleString('en-IN', { style: 'currency', currency: 'INR' });
 }
 
+// For big numbers in small tiles: "₹597", "₹1,234.50", "₹0".
+export function formatRupees(paise) {
+  return (paise / 100).toLocaleString('en-IN', {
+    style: 'currency',
+    currency: 'INR',
+    maximumFractionDigits: paise % 100 === 0 ? 0 : 2,
+  });
+}
+
 export function formatDate(isoDate) {
   return new Date(isoDate).toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' });
 }

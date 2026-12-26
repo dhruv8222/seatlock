@@ -6,11 +6,12 @@ import { EmptyState, ErrorMessage, Loading } from '../components/StatusMessage.j
 import { TicketRow } from '../components/TicketCard.jsx';
 
 // "Upcoming": confirmed or awaiting payment, for an event still ahead.
-// Everything else (past, expired, deleted event) is under "Past".
+// Everything else (past, expired, deleted or cancelled event) is under "Past".
 function isUpcoming(booking, now) {
   return (
     (booking.status === 'confirmed' || booking.status === 'pending') &&
     booking.event &&
+    booking.event.status !== 'cancelled' &&
     new Date(booking.event.startsAt) > now
   );
 }

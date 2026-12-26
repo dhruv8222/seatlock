@@ -36,6 +36,9 @@ bookingSchema.index(
 );
 bookingSchema.index({ user: 1, createdAt: -1 }); // My Bookings
 bookingSchema.index({ status: 1, expiresAt: 1 }); // cleanup job
+// One event's bookings: the organizer dashboard (sales, latest bookings and
+// check-ins). Without it, those queries would read every booking there is.
+bookingSchema.index({ event: 1, createdAt: -1 });
 // Unique where it is set: only confirmed bookings have a code.
 bookingSchema.index(
   { ticketCode: 1 },

@@ -1,16 +1,28 @@
-import { LayoutDashboard, LogOut, Plus, ScanLine, Ticket } from 'lucide-react';
+import { CircleAlert, LayoutDashboard, LogOut, Pencil, Plus, ScanLine, Ticket } from 'lucide-react';
+import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import Avatar from '../components/Avatar.jsx';
 import { Facts } from '../components/LabeledValue.jsx';
+import ProfileForm from '../components/ProfileForm.jsx';
 import UniversityMark from '../components/UniversityMark.jsx';
 import { useAuth } from '../context/AuthContext.jsx';
 import { ROLE_TYPE_TEXT } from '../format.js';
 
-// Read-only for now: there is no API to edit a profile yet (stage 7C).
+// My details, with an Edit form for name, school and year.
 export default function Profile() {
-  const { user, logout } = useAuth();
+  const { user, logout, refreshUser } = useAuth();
   const navigate = useNavigate();
+  const [editing, setEditing] = useState(false);
+  const [saved, setSaved] = useState(false);
   const school = user.university?.schools?.find((s) => s.code === user.school)?.name;
+  // e.g. the school list changed and their old school code was cleared.
+  const missing = !school || (user.roleType === 'student' && !user.year);
+
+  async function handleSaved() {
+    await refreshUser();
+    setEditing(false);
+    setSaved(true);
+  }
 
   async function handleLogout() {
     try {
@@ -35,8 +47,24 @@ export default function Profile() {
       <section className="card" aria-labelledby="about-heading" style={{ display: 'grid', gap: 'var(--s-5)' }}>
         <div className="section-head">
           <h2 id="about-heading">About you</h2>
-          <UniversityMark university={user.university} />
+          {editing ? (
+            <UniversityMark university={user.university} />
+          ) : (
+            <button type="button" className="btn btn-secondary btn-sm" onClick={() => { setEditing(true); setSaved(false); }}>
+              <Pencil size={16} aria-hidden="true" /> Edit
+            </button>
+          )}
         </div>
+        {saved && <p className="alert alert-info" role="status">Your profile is saved.</p>}
+        {!editing && missing && (
+          <div className="alert alert-warning" role="status">
+            <CircleAlert size={18} aria-hidden="true" />
+            <span>Add your {school ? 'year' : 'school or department'} so we can show the events you can register for.</span>
+          </div>
+        )}
+        {editing ? (
+          <ProfileForm user={user} onSaved={handleSaved} onCancel={() => setEditing(false)} />
+        ) : (
         <Facts
           items={[
             ['University', user.university?.name, true],
@@ -45,6 +73,7 @@ export default function Profile() {
             ['School or department', school ?? 'Not set', true],
           ]}
         />
+        )}
         {user.communities?.length > 0 && (
           <div style={{ display: 'grid', gap: 'var(--s-2)' }}>
             <span className="label">Communities</span>

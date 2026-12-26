@@ -4,6 +4,7 @@ const Volunteer = require('../models/Volunteer');
 const { viewerOf, findEventFor } = require('./eventAccess');
 const { normalizeTicketCode } = require('../utils/ticketCode');
 const { AppError } = require('../middlewares/errorHandler');
+const { publishActivity } = require('../realtime/broadcast');
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -46,7 +47,10 @@ async function checkIn(eventId, rawCode, user) {
     { $set: { checkedInAt: new Date(), checkedInBy: userId } },
     { returnDocument: 'after' }
   ).populate('user', 'name');
-  if (booking) return { result: 'checked_in', ...toResult(booking) };
+  if (booking) {
+    publishActivity(event._id); // saved: the organizer's dashboard refreshes
+    return { result: 'checked_in', ...toResult(booking) };
+  }
 
   // No match. This read only explains why; it never decides anything.
   const found = await Booking.findOne({ ticketCode }).populate('user', 'name');

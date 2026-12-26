@@ -80,6 +80,30 @@ function validateRegister(req, res, next) {
   next();
 }
 
+// PATCH /api/me. Every field is optional; a field left out doesn't change.
+// userService checks the school against the user's own university and the
+// year against their role type.
+const PROFILE_FIELDS = ['name', 'school', 'year'];
+
+function validateProfile(req, res, next) {
+  const body = req.body || {};
+  if (typeof body !== 'object' || Array.isArray(body)) throw new AppError(400, 'Send the fields to change');
+  const locked = ['university', 'universityId', 'role', 'roleType'].filter((field) => field in body);
+  if (locked.length) {
+    throw new AppError(400, "University, role and role type can't be changed here", { fields: locked });
+  }
+  const unknown = Object.keys(body).filter((field) => !PROFILE_FIELDS.includes(field));
+  if (unknown.length) throw new AppError(400, `Unknown field: ${unknown.join(', ')}`);
+  if (Object.keys(body).length === 0) throw new AppError(400, 'Send the fields to change');
+
+  const changes = {};
+  if ('name' in body) changes.name = cleanString(body.name, 'Name', { min: 1, max: 80 });
+  if ('school' in body) changes.school = cleanString(body.school, 'School or department', { min: 1, max: 20 }).toUpperCase();
+  if ('year' in body) changes.year = cleanInteger(body.year, 'Year', { min: 1, max: 6 });
+  req.body = changes;
+  next();
+}
+
 function validateLogin(req, res, next) {
   const body = req.body || {};
   if (typeof body.password !== 'string' || !body.password) {
@@ -250,6 +274,7 @@ module.exports = {
   validateCheckout,
   validatePayment,
   validateLogin,
+  validateProfile,
   validateEvent,
   cleanString,
   cleanEmail,

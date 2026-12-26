@@ -91,7 +91,11 @@ function AppHome({ user, university, events, error }) {
 
   const now = Date.now();
   const tickets = (bookings ?? []).filter(
-    (b) => (b.status === 'confirmed' || b.status === 'pending') && b.event && new Date(b.event.startsAt) > now
+    (b) =>
+      (b.status === 'confirmed' || b.status === 'pending') &&
+      b.event &&
+      b.event.status !== 'cancelled' &&
+      new Date(b.event.startsAt) > now
   );
   const thisWeek = (events ?? []).filter((e) => new Date(e.startsAt) - now < WEEK_MS);
   const forYou = (events ?? []).filter((e) => eligibilityHint(e, user)?.ok).slice(0, 6);

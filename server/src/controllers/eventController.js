@@ -1,4 +1,5 @@
 const eventService = require('../services/eventService');
+const dashboardService = require('../services/dashboardService');
 
 async function listEvents(req, res) {
   const events = await eventService.listUpcomingEvents(req.viewer);
@@ -13,6 +14,11 @@ async function listMyEvents(req, res) {
 async function getEvent(req, res) {
   const event = await eventService.getEvent(req.viewer, req.params.id);
   res.json({ event });
+}
+
+async function getDashboard(req, res) {
+  const dashboard = await dashboardService.getEventDashboard(req.params.id, req.user);
+  res.json(dashboard);
 }
 
 async function createEvent(req, res) {
@@ -31,4 +37,4 @@ async function deleteEvent(req, res) {
   res.status(204).end();
 }
 
-module.exports = { listEvents, listMyEvents, getEvent, createEvent, updateEvent, deleteEvent };
+module.exports = { listEvents, listMyEvents, getEvent, getDashboard, createEvent, updateEvent, deleteEvent };

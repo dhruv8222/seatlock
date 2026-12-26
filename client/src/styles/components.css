@@ -755,7 +755,9 @@ select { max-width: 100%; text-overflow: ellipsis; }
   color: var(--ink);
   font-weight: 800;
 }
-.ticket-status { padding: var(--s-2) var(--s-6) var(--s-6); text-align: center; }
+.ticket-status { display: grid; justify-items: center; gap: var(--s-2); padding: var(--s-2) var(--s-6) var(--s-6); text-align: center; }
+.ticket-cover { height: 132px; }
+.ticket-top .badge { justify-self: start; }
 
 /* Compact ticket for lists. */
 .ticket-row {
@@ -771,6 +773,16 @@ select { max-width: 100%; text-overflow: ellipsis; }
   transition: transform var(--motion), box-shadow var(--motion);
 }
 .ticket-row:hover { transform: translateY(-2px); box-shadow: var(--shadow-lg); }
+/* With the event's cover on the left (not shown for a deleted event). */
+.ticket-row:has(> .ticket-row-cover) { grid-template-columns: 84px minmax(0, 1fr) auto; }
+.ticket-row-cover { height: 100%; min-height: 100%; }
+.ticket-row-cover .cover-fallback svg { width: 44%; }
+@media (max-width: 480px) {
+  .ticket-row:has(> .ticket-row-cover) { grid-template-columns: 56px minmax(0, 1fr) auto; }
+  /* The home carousel's cards are narrow on phones: text first. */
+  .ticket-row.dark:has(> .ticket-row-cover) { grid-template-columns: minmax(0, 1fr) auto; }
+  .ticket-row.dark .ticket-row-cover { display: none; }
+}
 .ticket-row-main { display: grid; gap: var(--s-2); padding: var(--s-4) var(--s-5); min-width: 0; }
 /* Up to two lines, then "…". */
 .ticket-row-main h3 { font-size: 1.1rem; overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; }

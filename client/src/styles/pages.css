@@ -169,12 +169,12 @@
 /* ---------- Organizer dashboard ---------- */
 .stat-tiles { display: grid; gap: var(--s-4); grid-template-columns: repeat(3, minmax(0, 1fr)); }
 .stat { display: grid; gap: var(--s-1); }
-.stat strong { font-size: 2.25rem; line-height: 1.1; font-weight: 800; }
+.stat strong { font-size: 2.25rem; line-height: 1.1; font-weight: 800; overflow-wrap: anywhere; }
 .card-dark.stat strong { color: var(--mint); }
 @media (max-width: 599px) {
   .stat-tiles { gap: var(--s-2); }
   .stat { padding: var(--s-4); }
-  .stat strong { font-size: 1.6rem; }
+  .stat strong { font-size: 1.4rem; }
   .stat .label { font-size: 0.65rem; }
 }
 .pill-count { display: inline-grid; place-items: center; min-width: 22px; height: 22px; padding: 0 6px; border-radius: var(--r-pill); background: rgb(11 31 23 / 0.08); font-size: var(--t-label); }
@@ -191,6 +191,82 @@
   .manage-cover { width: 72px; height: 72px; }
   .manage-actions { grid-column: 1 / -1; justify-content: stretch; }
   .manage-actions .btn { flex: 1; }
+}
+
+/* My events: one line of sales per row. */
+.sales-line { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s-1) var(--s-4); font-size: var(--t-small); color: var(--muted); }
+.sales-line strong { color: var(--ink); }
+.sales-bar { flex: 0 0 120px; height: 8px; border-radius: var(--r-pill); background: var(--line); overflow: hidden; }
+.sales-bar span { display: block; height: 100%; border-radius: inherit; background: var(--mint-deep); }
+
+/* One event's dashboard. */
+.dashboard { display: grid; gap: var(--s-5); }
+.back-link { justify-self: start; }
+.dash-head { display: grid; grid-template-columns: 160px minmax(0, 1fr) auto; gap: var(--s-5); align-items: center; padding: var(--s-4); }
+.dash-cover { width: 160px; height: 112px; border-radius: var(--r); }
+.dash-title { display: grid; gap: var(--s-2); min-width: 0; }
+.dash-title h1 { font-size: var(--t-h2); overflow-wrap: anywhere; }
+.stat-tiles.four { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.stat strong small { font-size: 0.5em; font-weight: 700; color: var(--muted); }
+.card-dark.stat strong small { color: var(--on-ink-muted); }
+.dash-grid { display: grid; gap: var(--s-5); grid-template-columns: repeat(3, minmax(0, 1fr)); align-items: start; }
+.dash-grid.two { grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); }
+.dash-card { display: grid; gap: var(--s-4); align-content: start; }
+.dash-card h2 { font-size: var(--t-h3); }
+
+.seat-split { display: flex; height: 16px; border-radius: var(--r-pill); background: var(--mint-soft); overflow: hidden; }
+.seat-split span { height: 100%; }
+.split-booked { background: var(--ink); }
+.split-held { background: repeating-linear-gradient(135deg, #e7c66a 0 4px, #fdf6e3 4px 8px); }
+.split-legend { display: grid; gap: var(--s-2); }
+.split-legend > div, .money > div { display: flex; justify-content: space-between; align-items: baseline; gap: var(--s-3); }
+.split-legend dt { display: inline-flex; align-items: center; gap: var(--s-2); color: var(--muted); }
+.split-legend dd { font-weight: 800; }
+.swatch { width: 12px; height: 12px; border-radius: 4px; }
+.swatch.booked { background: var(--ink); }
+.swatch.held { background: repeating-linear-gradient(135deg, #e7c66a 0 3px, #fdf6e3 3px 6px); border: 1px solid #e7c66a; }
+.swatch.available { background: var(--mint-soft); border: 1px solid var(--mint); }
+.money { display: grid; gap: var(--s-3); }
+.money dt { color: var(--muted); }
+.money dd { display: grid; justify-items: end; }
+.money dd strong { font-size: 1.35rem; font-weight: 800; }
+.money dd span { font-size: var(--t-small); color: var(--muted); }
+.progress-row { display: flex; align-items: baseline; gap: var(--s-2); }
+.progress-row strong { font-size: 1.35rem; font-weight: 800; }
+.progress { height: 12px; border-radius: var(--r-pill); background: var(--line); overflow: hidden; }
+.progress span { display: block; height: 100%; border-radius: inherit; background: var(--mint); transition: width var(--motion); }
+
+.dash-table { width: 100%; border-collapse: collapse; font-size: var(--t-small); }
+.dash-table th, .dash-table td { padding: var(--s-3) var(--s-2); text-align: left; border-bottom: 1px solid var(--line); vertical-align: middle; }
+.dash-table thead th { color: var(--muted); font-size: var(--t-label); font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; }
+.dash-table tbody th { font-weight: 700; }
+.dash-table tbody tr:last-child > * { border-bottom: 0; }
+.checkin-list { list-style: none; display: grid; }
+.checkin-list li { display: flex; justify-content: space-between; align-items: center; gap: var(--s-3); padding: var(--s-3) 0; border-bottom: 1px solid var(--line); }
+.checkin-list li:last-child { border-bottom: 0; }
+.checkin-list div { display: grid; gap: 2px; min-width: 0; }
+.checkin-list span { font-size: var(--t-small); }
+.checkin-list time { font-weight: 700; white-space: nowrap; }
+
+@media (max-width: 999px) {
+  .dash-grid, .dash-grid.two { grid-template-columns: minmax(0, 1fr); }
+  .stat-tiles.four { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 799px) {
+  .dash-head { grid-template-columns: 72px minmax(0, 1fr); gap: var(--s-3); }
+  .dash-cover { width: 72px; height: 72px; }
+  .sales-bar { flex-basis: 100%; }
+}
+/* Phones: each booking becomes a small card with its labels. */
+@media (max-width: 599px) {
+  .dash-table thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .dash-table, .dash-table tbody, .dash-table tr, .dash-table th, .dash-table td { display: block; }
+  .dash-table tr { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 2px var(--s-3); padding: var(--s-3) 0; border-bottom: 1px solid var(--line); }
+  .dash-table tbody tr:last-child { border-bottom: 0; }
+  .dash-table th, .dash-table td { padding: 0; border: 0; }
+  .dash-table tbody th { grid-column: 1 / -1; font-size: var(--t-body); }
+  .dash-table td::before { content: attr(data-label); color: var(--muted); font-size: var(--t-label); font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; margin-right: var(--s-2); }
+  .dash-table td { grid-column: 1 / -1; }
 }
 
 /* ---------- Event form ---------- */

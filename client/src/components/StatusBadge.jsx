@@ -10,6 +10,7 @@ const LOOK = {
   draft: ['Draft', 'warn'],
   published: ['Published', 'good'],
   past: ['Ended', 'quiet'],
+  event_cancelled: ['Event cancelled', 'bad'],
 };
 
 export default function StatusBadge({ status }) {

@@ -164,12 +164,34 @@ test('no message ever says who holds a seat', async () => {
     name: 'seats:update',
     data: { eventId, seats: [{ id, status }] },
   }));
+  // Checkout also says "something changed" for the organizer's dashboard:
+  // just the event id, the same for everyone.
+  expected.splice(3, 0, { name: 'event:activity', data: { eventId } });
 
   // toEqual checks the exact keys, so any extra field would fail here.
-  expect(await waitForMessages(holder, 6)).toEqual(expected);
-  expect(await waitForMessages(visitor, 6)).toEqual(expected);
+  expect(await waitForMessages(holder, 7)).toEqual(expected);
+  expect(await waitForMessages(visitor, 7)).toEqual(expected);
   expect(JSON.stringify(holder.messages)).not.toContain(String(me.user._id));
   expect(JSON.stringify(holder.messages)).not.toMatch(/heldBy|expires|booking/i);
+});
+
+test('a check-in tells the room only "something changed", with no ticket details', async () => {
+  const { eventId, seats } = await createEvent();
+  await me.agent.post(holdUrl(eventId, seats[0])).expect(200);
+  const checkout = await me.agent
+    .post('/api/bookings/checkout')
+    .send({ eventId, seatIds: [String(seats[0]._id)] })
+    .expect(201);
+  const paid = await me.agent.post(`/api/bookings/${checkout.body.booking.id}/pay`).send({ outcome: 'success' }).expect(200);
+  const visitor = await watch(eventId);
+
+  await organizer.agent.post(`/api/events/${eventId}/check-in`).send({ ticketCode: paid.body.booking.ticketCode }).expect(200);
+
+  expect(await waitForMessages(visitor, 1)).toEqual([{ name: 'event:activity', data: { eventId } }]);
+  // A refused scan (already checked in) changes nothing and sends nothing.
+  await organizer.agent.post(`/api/events/${eventId}/check-in`).send({ ticketCode: paid.body.booking.ticketCode }).expect(409);
+  await new Promise((resolve) => setTimeout(resolve, 200));
+  expect(visitor.messages).toHaveLength(1);
 });
 
 test('a failed hold sends nothing', async () => {

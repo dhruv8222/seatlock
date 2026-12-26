@@ -42,8 +42,15 @@ function publishSeatsReset(eventId) {
   if (io) io.to(roomFor(eventId)).emit('seats:reset', { eventId: String(eventId) });
 }
 
+// "Something changed for this event" (a check-in, a refund). It carries only
+// the event id, so it is safe for everyone in the room. The organizer's
+// dashboard reacts by re-fetching its numbers through the owner-only API.
+function publishActivity(eventId) {
+  if (io) io.to(roomFor(eventId)).emit('event:activity', { eventId: String(eventId) });
+}
+
 function publishEventDeleted(eventId) {
   if (io) io.to(roomFor(eventId)).emit('event:deleted', { eventId: String(eventId) });
 }
 
-module.exports = { setIo, roomFor, publishSeats, publishSeatsReset, publishEventDeleted };
+module.exports = { setIo, roomFor, publishSeats, publishSeatsReset, publishActivity, publishEventDeleted };

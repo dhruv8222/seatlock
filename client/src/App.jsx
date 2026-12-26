@@ -14,6 +14,7 @@ import Home from './pages/Home.jsx';
 import Login from './pages/Login.jsx';
 import MyBookings from './pages/MyBookings.jsx';
 import MyEvents from './pages/MyEvents.jsx';
+import EventDashboard from './pages/EventDashboard.jsx';
 import Profile from './pages/Profile.jsx';
 import Register from './pages/Register.jsx';
 // Loaded only when opened: the QR scanner is large and most people never need it.
@@ -43,6 +44,7 @@ export default function App() {
         <Route element={<ProtectedRoute role="organizer" />}>
           <Route path="/events/new" element={<CreateEvent />} />
           <Route path="/my-events" element={<MyEvents />} />
+          <Route path="/my-events/:id" element={<EventDashboard />} />
           <Route path="/events/:id/edit" element={<EditEvent />} />
         </Route>
         <Route element={<ProtectedRoute />}>

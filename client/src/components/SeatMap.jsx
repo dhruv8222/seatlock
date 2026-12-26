@@ -7,6 +7,7 @@ import { useLiveSeats } from '../useLiveSeats.js';
 import ReserveBar from './ReserveBar.jsx';
 import SignInSheet from './SignInSheet.jsx';
 import { ErrorMessage, Loading } from './StatusMessage.jsx';
+import LiveBadge from './LiveBadge.jsx';
 
 // Each status has a colour (components.css), an icon and a text label.
 const STATUS = {
@@ -33,12 +34,6 @@ function applyUpdate(seats, updates) {
     return { id: seat.id, label: seat.label, row: seat.row, number: seat.number, status, heldByMe: false };
   });
 }
-
-const LIVE = {
-  connecting: ['Connecting…', ''],
-  live: ['Live', 'live-on'],
-  reconnecting: ['Reconnecting…', 'reconnecting'],
-};
 
 // pricePaise is only for the preview total. Checkout uses the server's amount.
 export default function SeatMap({ eventId, pricePaise }) {
@@ -164,7 +159,6 @@ export default function SeatMap({ eventId, pricePaise }) {
   const rows = [...new Set(seats.map((seat) => seat.row))];
   // The longest row. On phones the seats shrink to fit this many (components.css).
   const columns = Math.max(...rows.map((row) => seats.filter((seat) => seat.row === row).length));
-  const [liveText, liveClass] = LIVE[live];
 
   return (
     <>
@@ -178,10 +172,7 @@ export default function SeatMap({ eventId, pricePaise }) {
                 : 'Browse freely. Sign in to reserve seats.'}
             </p>
           </div>
-          <span className={`live ${liveClass}`} role="status">
-            <span className="live-dot" aria-hidden="true" />
-            {liveText}
-          </span>
+          <LiveBadge status={live} />
         </div>
 
         <ul className="legend" aria-label="Seat key">

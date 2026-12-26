@@ -9,6 +9,7 @@ const paymentRoutes = require('./routes/paymentRoutes');
 const checkInRoutes = require('./routes/checkInRoutes');
 const universityRoutes = require('./routes/universityRoutes');
 const communityRoutes = require('./routes/communityRoutes');
+const userRoutes = require('./routes/userRoutes');
 const { notFound, errorHandler } = require('./middlewares/errorHandler');
 const { isProduction } = require('./config/env');
 
@@ -21,6 +22,7 @@ app.use(express.json());
 app.use(cookieParser());
 
 app.use('/api/auth', authRoutes);
+app.use('/api/me', userRoutes);
 app.use('/api/universities', universityRoutes);
 app.use('/api/communities', communityRoutes);
 app.use('/api/events', eventRoutes);

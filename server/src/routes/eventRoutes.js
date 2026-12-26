@@ -3,6 +3,7 @@ const {
   listEvents,
   listMyEvents,
   getEvent,
+  getDashboard,
   createEvent,
   updateEvent,
   deleteEvent,
@@ -20,6 +21,8 @@ const organizerOnly = [requireAuth, requireRole('organizer')];
 router.get('/', optionalAuth, listEvents);
 router.get('/mine', organizerOnly, listMyEvents); // before /:id
 router.get('/:id', optionalAuth, getEvent);
+// Sales and check-ins: only the event's own organizer (checked in the service).
+router.get('/:id/dashboard', organizerOnly, getDashboard);
 router.post('/', organizerOnly, validateEvent, createEvent);
 router.put('/:id', organizerOnly, validateEvent, updateEvent);
 router.delete('/:id', organizerOnly, deleteEvent);

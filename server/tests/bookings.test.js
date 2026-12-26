@@ -72,6 +72,28 @@ describe('successful booking', () => {
     expect(mine.body.bookings.map((b) => b.id)).toEqual([booking.id]);
   });
 
+  test("tickets carry the event's cover, category and status, and show a cancelled event", async () => {
+    await Event.updateOne(
+      { _id: eventId, university: TEST_UNIVERSITY_ID },
+      { coverImageUrl: 'https://img.example.com/fest.png', category: 'fest' }
+    );
+    const booking = await holdAndCheckout([seats[0]]);
+    expect(booking.event).toEqual({
+      id: eventId,
+      title: 'Tech Fest',
+      venue: 'Main Auditorium',
+      startsAt: expect.any(String),
+      status: 'published',
+      category: 'fest',
+      coverImageUrl: 'https://img.example.com/fest.png',
+    });
+
+    // The organizer cancels: the pending booking is cancelled and its event says so.
+    await organizer.agent.put(`/api/events/${eventId}`).send(eventData({ rows: 2, seatsPerRow: 5, pricePaise: PRICE, status: 'cancelled' })).expect(200);
+    const after = await me.agent.get(`/api/bookings/${booking.id}`).expect(200);
+    expect(after.body.booking.event.status).toBe('cancelled');
+  });
+
   test('checkout does not extend the hold', async () => {
     await holdSeats(me.agent, eventId, [seats[0]]);
     const before = (await Seat.findById(seats[0]._id)).holdExpiresAt;

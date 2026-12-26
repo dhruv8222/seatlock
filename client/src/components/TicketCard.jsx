@@ -1,6 +1,7 @@
 import { CalendarDays, CircleCheck, MapPin } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { formatClock, formatDay, formatPrice, formatTicketCode, formatTime } from '../format.js';
+import EventCover from './EventCover.jsx';
 import { Facts } from './LabeledValue.jsx';
 import StatusBadge from './StatusBadge.jsx';
 import TicketQr from './TicketQr.jsx';
@@ -10,19 +11,22 @@ import { Logo } from './AppShell.jsx';
 // The full ticket: a white card with side notches and the QR at the bottom.
 // The booking reference is the ticket code (the booking id stays private).
 export default function TicketCard({ booking, holderName, university }) {
-  const confirmed = booking.status === 'confirmed';
+  const eventCancelled = booking.event?.status === 'cancelled';
+  // A cancelled event's ticket can't get anyone in, so it has no QR.
+  const confirmed = booking.status === 'confirmed' && !eventCancelled;
   const checked = Boolean(booking.checkedInAt);
   const count = booking.seatLabels.length;
 
   return (
     <article className={`ticket ${checked ? 'checked' : ''}`} aria-label="Ticket">
+      {booking.event && <EventCover event={booking.event} className="ticket-cover" />}
       <div className="ticket-top">
         <div className="ticket-brand">
           <Logo />
           <UniversityMark university={university} />
         </div>
         <div style={{ display: 'grid', gap: 6 }}>
-          <span className="label">Admit {count}</span>
+          {eventCancelled ? <StatusBadge status="event_cancelled" /> : <span className="label">Admit {count}</span>}
           <h2>{booking.event?.title ?? 'Deleted event'}</h2>
         </div>
         <Facts
@@ -56,7 +60,7 @@ export default function TicketCard({ booking, holderName, university }) {
         </div>
       ) : (
         <div className="ticket-status">
-          <StatusBadge status={booking.status} />
+          {eventCancelled ? <p className="muted">The organizer cancelled this event.</p> : <StatusBadge status={booking.status} />}
         </div>
       )}
     </article>
@@ -65,10 +69,12 @@ export default function TicketCard({ booking, holderName, university }) {
 
 // A compact ticket for lists and carousels. `dark` for the home carousel.
 export function TicketRow({ booking, dark = false }) {
-  const pending = booking.status === 'pending';
-  const status = booking.checkedInAt ? 'checked_in' : booking.status;
+  const eventCancelled = booking.event?.status === 'cancelled';
+  const pending = booking.status === 'pending' && !eventCancelled;
+  const status = eventCancelled ? 'event_cancelled' : booking.checkedInAt ? 'checked_in' : booking.status;
   return (
     <Link to={pending ? `/checkout/${booking.id}` : `/bookings/${booking.id}`} className={`ticket-row ${dark ? 'dark' : ''}`}>
+      {booking.event && <EventCover event={booking.event} className="ticket-row-cover" />}
       <div className="ticket-row-main">
         <StatusBadge status={status} />
         <h3>{booking.event?.title ?? 'Deleted event'}</h3>

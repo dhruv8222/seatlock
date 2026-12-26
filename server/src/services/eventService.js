@@ -9,6 +9,7 @@ const { createSeats, deleteSeats } = require('./seatService');
 const { viewerOf, findEventFor } = require('./eventAccess');
 const { AppError } = require('../middlewares/errorHandler');
 const { publishSeatsReset, publishEventDeleted } = require('../realtime/broadcast');
+const { salesFor } = require('./dashboardService');
 
 // draft -> published, draft -> cancelled, published -> cancelled.
 const ALLOWED_STATUS_CHANGES = {
@@ -28,11 +29,15 @@ function listUpcomingEvents(viewer) {
     .populate('community', 'name type');
 }
 
-// An organizer's own events, every status, so drafts can be found again.
-function listMyEvents(user) {
-  return Event.find({ university: user.university, organizer: user._id })
+// An organizer's own events, every status, so drafts can be found again,
+// each with its sales numbers. The query picks only MY events in MY
+// university, so salesFor only ever sees ids I own.
+async function listMyEvents(user) {
+  const events = await Event.find({ university: user.university, organizer: user._id })
     .sort({ startsAt: 1 })
     .populate('community', 'name type');
+  const sales = await salesFor(events.map((event) => event._id));
+  return events.map((event) => ({ ...event.toJSON(), sales: sales.get(String(event._id)) }));
 }
 
 async function getEvent(viewer, eventId) {
