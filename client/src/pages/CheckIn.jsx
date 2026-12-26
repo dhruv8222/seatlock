@@ -1,7 +1,9 @@
+import { Camera, CameraOff, Keyboard, ScanLine, X } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { api } from '../api.js';
 import QrScanner from '../components/QrScanner.jsx';
+import ScanResultCard from '../components/ScanResultCard.jsx';
 import { EmptyState, Loading } from '../components/StatusMessage.jsx';
 import { formatDate, formatTime } from '../format.js';
 
@@ -15,27 +17,32 @@ function describe(body, status) {
   };
   switch (body.result ?? body.reason) {
     case 'checked_in':
-      return { kind: 'ok', icon: '✓', title: 'Checked in', who };
+      return { kind: 'ok', title: 'Checked in', who };
     case 'already_checked_in':
-      return { kind: 'bad', icon: '✕', title: `Already checked in at ${formatTime(body.checkedInAt)}`, who };
+      return { kind: 'bad', title: `Already checked in at ${formatTime(body.checkedInAt)}`, who };
     case 'wrong_event':
       return {
         kind: 'bad',
-        icon: '✕',
         title: 'Wrong event',
         detail: body.otherEvent ? `This ticket is for ${body.otherEvent}.` : 'This ticket is for another event.',
       };
     case 'not_confirmed':
-      return { kind: 'bad', icon: '✕', title: 'Not confirmed', detail: `This booking is ${body.status}. Do not let them in.` };
+      return { kind: 'bad', title: 'Not confirmed', detail: `This booking is ${body.status}. Do not let them in.` };
     case 'unknown_code':
-      return { kind: 'bad', icon: '✕', title: 'Unknown ticket', detail: 'Check the code and try again.' };
+      return { kind: 'bad', title: 'Unknown ticket', detail: 'Check the code and try again.' };
     default:
       // 429, 403, no connection...: not a verdict on the ticket.
-      return { kind: 'warn', icon: '!', title: status === 429 ? 'Slow down' : "Couldn't check in", detail: body.message };
+      return { kind: 'warn', title: status === 429 ? 'Slow down' : "Couldn't check in", detail: body.message };
   }
 }
 
+// Clears a result card on its own after a while, so the screen is ready
+// for the next person. The 10-second repeat filter still applies.
+const RESULT_SHOWN_MS = 6000;
+
 export default function CheckIn() {
+  const navigate = useNavigate();
+  const [manualOpen, setManualOpen] = useState(false);
   const [events, setEvents] = useState(null);
   const [loadError, setLoadError] = useState('');
   const [eventId, setEventId] = useState('');
@@ -71,6 +78,12 @@ export default function CheckIn() {
     setBusy(false);
   }
 
+  useEffect(() => {
+    if (!result) return;
+    const timer = setTimeout(() => setResult(null), RESULT_SHOWN_MS);
+    return () => clearTimeout(timer);
+  }, [result]);
+
   // The camera reports the same QR every frame while it is in view. Ignore
   // a repeat for 10 seconds, or a green result would turn red straight away.
   function handleScan(scanned) {
@@ -92,30 +105,32 @@ export default function CheckIn() {
     lastScan.current = { code: '', at: 0 };
   }
 
-  if (loadError) return <EmptyState icon="?" title="We couldn't load check-in">{loadError}</EmptyState>;
+  if (loadError) {
+    return <div className="page narrow"><EmptyState icon={ScanLine} title="We couldn't load check-in">{loadError}</EmptyState></div>;
+  }
   if (!events) return <Loading label="Loading your events..." />;
   if (events.length === 0) {
     return (
-      <EmptyState
-        icon="🎟"
-        title="No events to check in"
-        action={<Link to="/" className="btn btn-primary">Browse events</Link>}
-      >
-        Ask an event's organizer to add you as a volunteer.
-      </EmptyState>
+      <div className="page narrow">
+        <EmptyState
+          icon={ScanLine}
+          title="No events to check in"
+          action={<Link to="/events" className="btn btn-primary">Browse events</Link>}
+        >
+          Ask an event's organizer to add you as a volunteer.
+        </EmptyState>
+      </div>
     );
   }
 
   return (
-    <div className="narrow checkin">
-      <div className="page-header">
-        <h1>Check-in</h1>
-        <p>Scan a ticket's QR code, or type its code.</p>
-      </div>
-
-      <section className="card checkin-panel">
-        <label className="field">
-          <span className="field-label">Event</span>
+    <div className="checkin-screen on-ink">
+      <header className="checkin-top">
+        <button type="button" className="btn btn-ghost btn-icon on-ink close-scan" onClick={() => navigate(-1)} aria-label="Close check-in">
+          <X size={22} aria-hidden="true" />
+        </button>
+        <label className="field checkin-event">
+          <span className="label">Checking in for</span>
           <select
             value={eventId}
             onChange={(e) => {
@@ -130,58 +145,57 @@ export default function CheckIn() {
             ))}
           </select>
         </label>
+      </header>
 
-        {result && (
-          <div className={`checkin-result ${result.kind}`} role="alert">
-            <span className="checkin-icon" aria-hidden="true">{result.icon}</span>
-            <div>
-              <p className="checkin-title">{result.title}</p>
-              {result.who && (
-                <p className="checkin-who">
-                  <strong>{result.who.name}</strong> · {result.who.seats}
-                </p>
-              )}
-              {result.detail && <p className="checkin-detail">{result.detail}</p>}
-            </div>
+      <div className="checkin-stage">
+        {scanning ? (
+          <QrScanner onCode={handleScan} />
+        ) : (
+          <div className="scanner idle">
+            <ScanLine size={56} aria-hidden="true" />
+            <p>Point the camera at a ticket's QR code.</p>
+            <button type="button" className="btn btn-primary btn-lg" onClick={() => setScanning(true)}>
+              <Camera size={20} aria-hidden="true" /> Start camera
+            </button>
           </div>
         )}
         {result && (
-          <button type="button" className="btn btn-secondary btn-block" onClick={scanNext}>
-            Scan next
+          <div className="checkin-result-layer">
+            <ScanResultCard result={result} onNext={scanNext} />
+          </div>
+        )}
+      </div>
+
+      <div className="checkin-bottom">
+        {scanning && (
+          <button type="button" className="btn btn-ghost on-ink" onClick={() => setScanning(false)}>
+            <CameraOff size={18} aria-hidden="true" /> Stop camera
           </button>
         )}
-
-        {scanning ? (
-          <>
-            <QrScanner onCode={handleScan} />
-            <button type="button" className="btn btn-secondary btn-block" onClick={() => setScanning(false)}>
-              Stop camera
+        <button type="button" className="btn btn-ghost on-ink" aria-expanded={manualOpen} onClick={() => setManualOpen(!manualOpen)}>
+          <Keyboard size={18} aria-hidden="true" /> Type a code
+        </button>
+        {manualOpen && (
+          <form className="manual-code" onSubmit={handleManual}>
+            <label className="field">
+              <span className="visually-hidden">Ticket code</span>
+              <input
+                value={code}
+                onChange={(e) => setCode(e.target.value)}
+                placeholder="K7QM-3XRD-…"
+                autoComplete="off"
+                autoCapitalize="characters"
+                spellCheck="false"
+                maxLength={40}
+                autoFocus
+              />
+            </label>
+            <button type="submit" className="btn btn-primary" disabled={busy}>
+              {busy ? 'Checking…' : 'Check in'}
             </button>
-          </>
-        ) : (
-          <button type="button" className="btn btn-primary btn-lg btn-block" onClick={() => setScanning(true)}>
-            Start camera
-          </button>
+          </form>
         )}
-
-        <form className="manual-code" onSubmit={handleManual}>
-          <label className="field">
-            <span className="field-label">Ticket code</span>
-            <input
-              value={code}
-              onChange={(e) => setCode(e.target.value)}
-              placeholder="K7QM-3XRD-…"
-              autoComplete="off"
-              autoCapitalize="characters"
-              spellCheck="false"
-              maxLength={40}
-            />
-          </label>
-          <button type="submit" className="btn btn-secondary" disabled={busy}>
-            {busy ? 'Checking…' : 'Check in'}
-          </button>
-        </form>
-      </section>
+      </div>
     </div>
   );
 }

@@ -1,11 +1,13 @@
+import { CircleX, CreditCard, ShieldCheck, Timer } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { api } from '../api.js';
+import { Facts } from '../components/LabeledValue.jsx';
 import PaymentModeBanner from '../components/PaymentModeBanner.jsx';
+import StatusBadge from '../components/StatusBadge.jsx';
 import { EmptyState, ErrorMessage, Loading } from '../components/StatusMessage.jsx';
-import Ticket from '../components/Ticket.jsx';
 import { useAuth } from '../context/AuthContext.jsx';
-import { formatPrice, formatTimeLeft, STATUS_TEXT } from '../format.js';
+import { formatClock, formatDay, formatPrice, formatTimeLeft } from '../format.js';
 import { loadRazorpay, usePaymentConfig } from '../payments.js';
 
 export default function Checkout() {
@@ -70,7 +72,7 @@ export default function Checkout() {
         name: 'SeatLock',
         description: `${booking.event?.title ?? 'Event'}: ${booking.seatLabels.join(', ')}`,
         prefill: { name: user?.name, email: user?.email },
-        theme: { color: '#4f46e5' },
+        theme: { color: '#0b1f17' },
         // Razorpay calls this after a successful payment. The server checks
         // the signature before it books anything.
         handler: async (response) => {
@@ -107,89 +109,92 @@ export default function Checkout() {
   if (!booking) {
     if (!message) return <Loading label="Loading your booking..." />;
     return (
-      <EmptyState
-        icon="?"
-        title="We couldn't open this booking"
-        action={<Link to="/bookings" className="btn btn-primary">My bookings</Link>}
-      >
-        {message}
-      </EmptyState>
+      <div className="page narrow">
+        <EmptyState
+          icon={CircleX}
+          title="We couldn't open this booking"
+          action={<Link to="/bookings" className="btn btn-primary">My tickets</Link>}
+        >
+          {message}
+        </EmptyState>
+      </div>
     );
   }
 
+  const count = booking.seatLabels.length;
+  const msLeft = booking.expiresAt - now;
+
   return (
-    <>
-      <div className="page-header">
-        <h1>Checkout</h1>
-        <p>Check your ticket, then complete the payment before your hold ends.</p>
-      </div>
+    <div className="page narrow checkout">
+      <header style={{ display: 'grid', gap: 6 }}>
+        <span className="label">Checkout</span>
+        <h1>Review and pay</h1>
+      </header>
 
-      <div className="checkout-layout">
-        <Ticket booking={booking} />
+      <section className="card summary" aria-labelledby="summary-heading">
+        <h2 id="summary-heading" className="visually-hidden">Order summary</h2>
+        <div style={{ display: 'grid', gap: 6 }}>
+          <span className="label">Event</span>
+          <p className="summary-title">{booking.event?.title ?? 'Deleted event'}</p>
+        </div>
+        <Facts
+          items={[
+            ['Date', booking.event && formatDay(booking.event.startsAt)],
+            ['Time', booking.event && formatClock(booking.event.startsAt)],
+            ['Venue', booking.event?.venue, true],
+            [count === 1 ? 'Seat' : 'Seats', booking.seatLabels.join(', '), true],
+          ]}
+        />
+        <div className="summary-lines">
+          <div><span>{count} × {count === 1 ? 'seat' : 'seats'}</span><span>{formatPrice(booking.amountPaise)}</span></div>
+          <div className="summary-total"><span>Total</span><strong>{formatPrice(booking.amountPaise)}</strong></div>
+        </div>
+      </section>
 
-        <aside className="card pay-panel" aria-labelledby="pay-heading">
-          <PaymentModeBanner />
-          <h2 id="pay-heading">Payment</h2>
-
-          <div className="pay-total">
-            <span>Total</span>
-            <strong>{formatPrice(booking.amountPaise)}</strong>
-          </div>
-
-          <ErrorMessage>{message || configError}</ErrorMessage>
-
+      <section className="card pay-panel" aria-labelledby="pay-heading">
+        <div className="pay-head">
+          <h2 id="pay-heading"><CreditCard size={22} aria-hidden="true" /> Payment</h2>
           {isPending ? (
-            <>
-              <div className="timer">
-                <span>Seats held for</span>
-                <span className="countdown">{formatTimeLeft(booking.expiresAt - now)}</span>
-              </div>
-              {config?.provider === 'razorpay' && (
-                <button
-                  type="button"
-                  className="btn btn-primary btn-lg btn-block"
-                  disabled={paying}
-                  onClick={payWithRazorpay}
-                >
-                  {paying ? 'Waiting for payment...' : `Pay ${formatPrice(booking.amountPaise)}`}
-                </button>
-              )}
-              {config?.provider === 'simulated' && (
-                <>
-                  <button
-                    type="button"
-                    className="btn btn-primary btn-lg btn-block"
-                    disabled={paying}
-                    onClick={() => pay('success')}
-                  >
-                    {paying ? 'Paying...' : `Pay ${formatPrice(booking.amountPaise)} (simulated)`}
-                  </button>
-                  <button
-                    type="button"
-                    className="btn btn-danger btn-block"
-                    disabled={paying}
-                    onClick={() => pay('failure')}
-                  >
-                    Simulate failed payment
-                  </button>
-                </>
-              )}
-            </>
+            <span className={`countdown-pill light ${msLeft < 60_000 ? 'urgent' : ''}`}>
+              <Timer aria-hidden="true" />
+              <span className="visually-hidden">Seats held for </span>
+              <span className="countdown">{formatTimeLeft(msLeft)}</span>
+            </span>
           ) : (
-            <>
-              <p>
-                Status: <span className={`badge ${booking.status}`}>{STATUS_TEXT[booking.status]}</span>
-              </p>
-              <p>Nothing was booked.</p>
-              {booking.event && (
-                <Link to={`/events/${booking.event.id}`} className="btn btn-primary btn-block">
-                  Choose seats again
-                </Link>
-              )}
-            </>
+            <StatusBadge status={booking.status} />
           )}
-        </aside>
-      </div>
-    </>
+        </div>
+        <PaymentModeBanner />
+        <ErrorMessage>{message || configError}</ErrorMessage>
+
+        {isPending ? (
+          <div style={{ display: 'grid', gap: 'var(--s-3)' }}>
+            {config?.provider === 'razorpay' && (
+              <button type="button" className="btn btn-primary btn-lg btn-block" disabled={paying} onClick={payWithRazorpay}>
+                {paying ? 'Waiting for payment...' : `Pay ${formatPrice(booking.amountPaise)}`}
+              </button>
+            )}
+            {config?.provider === 'simulated' && (
+              <>
+                <button type="button" className="btn btn-primary btn-lg btn-block" disabled={paying} onClick={() => pay('success')}>
+                  {paying ? 'Paying...' : booking.amountPaise === 0 ? 'Confirm free booking (simulated)' : `Pay ${formatPrice(booking.amountPaise)} (simulated)`}
+                </button>
+                <button type="button" className="btn btn-danger btn-block" disabled={paying} onClick={() => pay('failure')}>
+                  Simulate failed payment
+                </button>
+              </>
+            )}
+            <p className="muted secure-note"><ShieldCheck size={16} aria-hidden="true" /> Your seats are booked only after the payment is verified.</p>
+          </div>
+        ) : (
+          <div style={{ display: 'grid', gap: 'var(--s-3)' }}>
+            <p>Nothing was booked.</p>
+            {booking.event && (
+              <Link to={`/events/${booking.event.id}`} className="btn btn-primary btn-lg btn-block">Choose seats again</Link>
+            )}
+          </div>
+        )}
+      </section>
+    </div>
   );
 }

@@ -1,8 +1,19 @@
+import { Ticket } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { api } from '../api.js';
 import { EmptyState, ErrorMessage, Loading } from '../components/StatusMessage.jsx';
-import { formatDate, formatPrice, STATUS_TEXT } from '../format.js';
+import { TicketRow } from '../components/TicketCard.jsx';
+
+// "Upcoming": confirmed or awaiting payment, for an event still ahead.
+// Everything else (past, expired, deleted event) is under "Past".
+function isUpcoming(booking, now) {
+  return (
+    (booking.status === 'confirmed' || booking.status === 'pending') &&
+    booking.event &&
+    new Date(booking.event.startsAt) > now
+  );
+}
 
 export default function MyBookings() {
   const [bookings, setBookings] = useState(null);
@@ -14,52 +25,45 @@ export default function MyBookings() {
       .catch((err) => setError(err.message));
   }, []);
 
+  const now = new Date();
+  const upcoming = (bookings ?? []).filter((b) => isUpcoming(b, now));
+  const past = (bookings ?? []).filter((b) => !isUpcoming(b, now));
+
   return (
-    <div className="narrow">
-      <div className="page-header">
-        <h1>My bookings</h1>
-        <p>Your tickets, newest first.</p>
-      </div>
+    <div className="page narrow" style={{ display: 'grid', gap: 'var(--s-8)' }}>
+      <header style={{ display: 'grid', gap: 6 }}>
+        <span className="label">Your tickets</span>
+        <h1>Tickets</h1>
+      </header>
 
       <ErrorMessage>{error}</ErrorMessage>
-      {!bookings && !error && <Loading label="Loading your bookings..." />}
+      {!bookings && !error && <Loading label="Loading your tickets..." />}
 
       {bookings?.length === 0 && (
         <EmptyState
-          icon="🎟"
-          title="No bookings yet"
-          action={<Link to="/" className="btn btn-primary">Browse events</Link>}
+          icon={Ticket}
+          title="No tickets yet"
+          action={<Link to="/events" className="btn btn-primary">Browse events</Link>}
         >
           When you book seats, your tickets will appear here.
         </EmptyState>
       )}
 
-      {bookings?.length > 0 && (
-        <ul className="booking-list">
-          {bookings.map((booking) => {
-            const pending = booking.status === 'pending';
-            return (
-              <li key={booking.id} className="card booking-card">
-                <div>
-                  <h2>{booking.event?.title ?? 'Deleted event'}</h2>
-                  {booking.event && <p className="event-meta">{formatDate(booking.event.startsAt)}</p>}
-                  <p className="event-meta">
-                    Seats {booking.seatLabels.join(', ')} · {formatPrice(booking.amountPaise)}
-                  </p>
-                </div>
-                <div className="booking-card-side">
-                  <span className={`badge ${booking.status}`}>{STATUS_TEXT[booking.status]}</span>
-                  <Link
-                    to={pending ? `/checkout/${booking.id}` : `/bookings/${booking.id}`}
-                    className={`btn btn-sm ${pending ? 'btn-primary' : 'btn-secondary'}`}
-                  >
-                    {pending ? 'Complete payment' : 'View ticket'}
-                  </Link>
-                </div>
-              </li>
-            );
-          })}
-        </ul>
+      {upcoming.length > 0 && (
+        <section className="ticket-list" aria-labelledby="upcoming-heading">
+          <h2 id="upcoming-heading">Upcoming</h2>
+          <ul>
+            {upcoming.map((booking) => <li key={booking.id}><TicketRow booking={booking} /></li>)}
+          </ul>
+        </section>
+      )}
+      {past.length > 0 && (
+        <section className="ticket-list" aria-labelledby="past-heading">
+          <h2 id="past-heading">Past and inactive</h2>
+          <ul>
+            {past.map((booking) => <li key={booking.id}><TicketRow booking={booking} /></li>)}
+          </ul>
+        </section>
       )}
     </div>
   );

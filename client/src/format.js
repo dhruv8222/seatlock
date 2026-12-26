@@ -7,6 +7,30 @@ export function formatDate(isoDate) {
   return new Date(isoDate).toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' });
 }
 
+// "Sat, 28 Dec"
+export function formatDay(isoDate) {
+  return new Date(isoDate).toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short' });
+}
+
+// "5:27 pm"
+export function formatClock(isoDate) {
+  return new Date(isoDate).toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit' });
+}
+
+// "2026-12-28" in the browser's time zone: used to group events by day.
+export function dayKey(date) {
+  const d = new Date(date);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
+// "Asha Verma" -> "AV"
+export function initials(name = '') {
+  const parts = name.trim().split(/\s+/).filter(Boolean);
+  return ((parts[0]?.[0] ?? '') + (parts.length > 1 ? parts.at(-1)[0] : '')).toUpperCase() || '?';
+}
+
+export const ROLE_TYPE_TEXT = { student: 'Student', faculty: 'Faculty', staff: 'Staff' };
+
 // "7:42 PM", in the browser's own time zone.
 export function formatTime(isoDate) {
   return new Date(isoDate).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
@@ -52,5 +76,16 @@ export const OPEN_TO_TEXT = {
   students: 'Students only',
   faculty_staff: 'Faculty and staff only',
 };
+
+// "Students only · Year 1, 2 · School of Law" in plain words.
+export function eligibilityText(eligibility, schools = []) {
+  if (!eligibility) return OPEN_TO_TEXT.all;
+  const parts = [OPEN_TO_TEXT[eligibility.openTo] ?? OPEN_TO_TEXT.all];
+  if (eligibility.years?.length) parts.push(`Year ${eligibility.years.join(', ')}`);
+  if (eligibility.schools?.length) {
+    parts.push(eligibility.schools.map((code) => schools.find((s) => s.code === code)?.name ?? code).join(', '));
+  }
+  return parts.join(' · ');
+}
 
 export const EVENT_STATUS_TEXT = { draft: 'Draft', published: 'Published', cancelled: 'Cancelled' };

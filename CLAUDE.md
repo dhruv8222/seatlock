@@ -45,6 +45,17 @@ server/
   The webhook calls bookingService.confirmPayment, which is idempotent.
 - A payment can arrive after the holds expired: record it and refund it.
 
+## Stage 7C to do
+Server changes left out of the 7B redesign on purpose (7B changes no API):
+- Tickets: the booking view (bookingService toBookingView / EVENT_SUMMARY)
+  only has the event's title, venue and date. Add cover image, category
+  and the event's status, so tickets can show a cover and say "Event
+  cancelled".
+- Organizer dashboard: GET /api/events/mine has no seats-sold or
+  booking counts. Add them so My events can show sales.
+- Profile: there is no endpoint to edit a profile (role type, school,
+  year). Users whose school code was cleared can't pick a new one.
+
 ## Rules
 - Build only the stage I ask for, then stop.
 - No Redis, Docker, TypeScript or extra libraries without asking.

@@ -1,3 +1,4 @@
+import { Info } from 'lucide-react';
 import { usePaymentConfig } from '../payments.js';
 
 // Says when no real money is charged: simulated payments, or Razorpay test
@@ -17,8 +18,8 @@ export default function PaymentModeBanner() {
 
   return (
     <p className="alert alert-warning simulated" role="note">
-      <span aria-hidden="true">⚠</span>
-      <span>{text}</span>
+      <Info size={18} aria-hidden="true" />
+      <span className="alert-text">{text}</span>
     </p>
   );
 }

@@ -68,7 +68,7 @@ export default function CommunityPicker({ value, onChange }) {
       <div className="field full">
         <span className="field-label">Community</span>
         <p className="picked">
-          <strong>{value.name}</strong>{' '}
+          <span className="badge dark">{value.name}</span>
           <button type="button" className="link-button" onClick={() => onChange(null)}>Change</button>
         </p>
       </div>
@@ -120,7 +120,7 @@ export default function CommunityPicker({ value, onChange }) {
           <button type="button" className="btn btn-primary btn-sm" onClick={create} disabled={busy}>
             {busy ? 'Creating...' : 'Create'}
           </button>
-          <button type="button" className="btn btn-sm" onClick={() => setNewType(null)}>Cancel</button>
+          <button type="button" className="btn btn-ghost btn-sm" onClick={() => setNewType(null)}>Cancel</button>
         </div>
       )}
     </div>

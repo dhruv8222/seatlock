@@ -1,13 +1,16 @@
+import { CircleCheck, CircleX } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { api } from '../api.js';
 import PaymentModeBanner from '../components/PaymentModeBanner.jsx';
 import { EmptyState, Loading } from '../components/StatusMessage.jsx';
-import Ticket from '../components/Ticket.jsx';
-import { STATUS_TEXT } from '../format.js';
+import TicketCard from '../components/TicketCard.jsx';
+import { useAuth } from '../context/AuthContext.jsx';
+import { viewerUniversity } from '../universityChoice.js';
 
 export default function BookingDetail() {
   const { id } = useParams();
+  const { user } = useAuth();
   const [booking, setBooking] = useState(null);
   const [error, setError] = useState('');
 
@@ -31,51 +34,48 @@ export default function BookingDetail() {
 
   if (error) {
     return (
-      <EmptyState
-        icon="?"
-        title="We couldn't open this booking"
-        action={<Link to="/bookings" className="btn btn-primary">My bookings</Link>}
-      >
-        {error}
-      </EmptyState>
+      <div className="page narrow">
+        <EmptyState
+          icon={CircleX}
+          title="We couldn't open this booking"
+          action={<Link to="/bookings" className="btn btn-primary">My tickets</Link>}
+        >
+          {error}
+        </EmptyState>
+      </div>
     );
   }
-  if (!booking) return <Loading label="Loading your booking..." />;
+  if (!booking) return <Loading label="Loading your ticket..." />;
 
   const confirmed = booking.status === 'confirmed';
 
   return (
-    <div className="narrow">
-      {confirmed ? (
-        <div className="success-header">
-          <span className="success-icon" aria-hidden="true">✓</span>
-          <div>
-            <h1>{booking.checkedInAt ? "You're checked in" : "You're booked!"}</h1>
-            <p>
-              {booking.checkedInAt
-                ? 'Enjoy the event!'
-                : 'Your seats are confirmed. Show the QR code below at the venue.'}
-            </p>
-          </div>
-        </div>
-      ) : (
-        <div className="page-header">
-          <h1>Booking</h1>
-          <p>
-            Status: <span className={`badge ${booking.status}`}>{STATUS_TEXT[booking.status]}</span>
+    <div className="page narrow ticket-page">
+      {confirmed && (
+        <header className="ticket-head" role="status">
+          <span className="state-icon" aria-hidden="true"><CircleCheck /></span>
+          <h1>{booking.checkedInAt ? "You're checked in" : "You're booked!"}</h1>
+          <p className="muted">
+            {booking.checkedInAt ? 'Enjoy the event!' : 'Show the QR code at the entrance. This page updates when it is scanned.'}
           </p>
-        </div>
+        </header>
+      )}
+      {!confirmed && (
+        <header style={{ display: 'grid', gap: 6 }}>
+          <span className="label">Booking</span>
+          <h1>Your booking</h1>
+        </header>
       )}
 
       {confirmed && <PaymentModeBanner />}
-      <Ticket booking={booking} />
+      <TicketCard booking={booking} holderName={user?.name} university={viewerUniversity(user)} />
 
-      <div className="button-row after-ticket">
+      <div className="button-row" style={{ justifyContent: 'center' }}>
         {booking.status === 'pending' && (
           <Link to={`/checkout/${booking.id}`} className="btn btn-primary">Go to checkout</Link>
         )}
-        <Link to="/bookings" className="btn btn-secondary">My bookings</Link>
-        <Link to="/" className="btn btn-secondary">Browse events</Link>
+        <Link to="/bookings" className="btn btn-secondary">All tickets</Link>
+        <Link to="/events" className="btn btn-ghost">Browse events</Link>
       </div>
     </div>
   );

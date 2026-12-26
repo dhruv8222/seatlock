@@ -1,25 +1,19 @@
+import { ArrowLeft, CalendarX, Pencil, ScanLine, Trash2 } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { api } from '../api.js';
+import EligibilityBadge from '../components/EligibilityBadge.jsx';
+import EventCover from '../components/EventCover.jsx';
+import { Facts } from '../components/LabeledValue.jsx';
 import SeatMap from '../components/SeatMap.jsx';
-import VolunteerManager from '../components/VolunteerManager.jsx';
+import StatusBadge from '../components/StatusBadge.jsx';
 import { EmptyState, ErrorMessage, Loading } from '../components/StatusMessage.jsx';
+import UniversityMark from '../components/UniversityMark.jsx';
 import UniversityPicker from '../components/UniversityPicker.jsx';
+import VolunteerManager from '../components/VolunteerManager.jsx';
 import { useAuth } from '../context/AuthContext.jsx';
-import { CATEGORY_TEXT, formatDate, formatPrice, OPEN_TO_TEXT } from '../format.js';
-import { getChosenUniversity } from '../universityChoice.js';
-
-// "Students only · Year 1, 2 · School of Law" in plain words.
-function eligibilityText(eligibility, schools = []) {
-  if (!eligibility) return OPEN_TO_TEXT.all;
-  const parts = [OPEN_TO_TEXT[eligibility.openTo] ?? OPEN_TO_TEXT.all];
-  if (eligibility.years?.length) parts.push(`Year ${eligibility.years.join(', ')}`);
-  if (eligibility.schools?.length) {
-    const names = eligibility.schools.map((code) => schools.find((s) => s.code === code)?.name ?? code);
-    parts.push(names.join(', '));
-  }
-  return parts.join(' · ');
-}
+import { CATEGORY_TEXT, eligibilityText, formatClock, formatDate, formatDay, formatPrice } from '../format.js';
+import { getChosenUniversity, viewerUniversity } from '../universityChoice.js';
 
 export default function EventDetail() {
   const { id } = useParams();
@@ -41,7 +35,7 @@ export default function EventDetail() {
     if (!window.confirm('Delete this event? This cannot be undone.')) return;
     try {
       await api(`/events/${id}`, { method: 'DELETE' });
-      navigate('/');
+      navigate('/my-events');
     } catch (err) {
       setDeleteError(err.message);
     }
@@ -51,61 +45,93 @@ export default function EventDetail() {
   if (error && !user && !chosen) return <UniversityPicker onChosen={setChosen} />;
   if (error) {
     return (
-      <EmptyState
-        icon="?"
-        title="We couldn't open this event"
-        action={<Link to="/" className="btn btn-primary">Browse events</Link>}
-      >
-        {error}
-      </EmptyState>
+      <div className="page narrow">
+        <EmptyState
+          icon={CalendarX}
+          title="We couldn't open this event"
+          action={<Link to="/events" className="btn btn-primary">Browse events</Link>}
+        >
+          {error}
+        </EmptyState>
+      </div>
     );
   }
   if (!event) return <Loading label="Loading event..." />;
 
+  const university = viewerUniversity(user);
   const isOwner = user?.role === 'organizer' && user.id === event.organizer?._id;
+  const capacity = event.rows * event.seatsPerRow;
 
   return (
-    <>
-      <section className="card event-details">
-        {event.status !== 'published' && (
-          <p className={`alert ${event.status === 'cancelled' ? 'alert-error' : 'alert-warning'}`} role="status">
-            {event.status === 'cancelled'
-              ? 'This event was cancelled. Seats can no longer be booked.'
-              : 'Draft: only you can see this event. Publish it from Edit event.'}
-          </p>
-        )}
-        <h1>{event.title}</h1>
-        <ul className="facts">
-          <li><span aria-hidden="true">📅</span> <strong>{formatDate(event.startsAt)}</strong></li>
-          <li><span aria-hidden="true">📍</span> {event.venue}</li>
-          <li>
-            <span aria-hidden="true">🎟</span> <strong>{formatPrice(event.pricePaise)}</strong> per seat ·{' '}
-            {event.rows * event.seatsPerRow} seats
-          </li>
-        </ul>
-        <ul className="facts">
-          <li>{CATEGORY_TEXT[event.category] ?? 'Other'}</li>
-          <li>Open to: {eligibilityText(event.eligibility, user?.university?.schools)}</li>
-          {event.registrationOpensAt && <li>Registration opens {formatDate(event.registrationOpensAt)}</li>}
-          {event.registrationClosesAt && <li>Registration closes {formatDate(event.registrationClosesAt)}</li>}
-        </ul>
-        {event.description && <p className="description">{event.description}</p>}
-        <p className="muted">
-          Organized by {event.community?.name ?? event.organizer?.name ?? 'Unknown'}
-          {event.community && event.organizer?.name && ` (${event.organizer.name})`}
-        </p>
-
-        {isOwner && (
-          <div className="owner-actions">
-            <Link to={`/events/${id}/edit`} className="btn btn-secondary">Edit event</Link>
-            <button type="button" className="btn btn-danger" onClick={handleDelete}>Delete event</button>
+    <div className="page event-page">
+      <div className="event-banner">
+        <EventCover event={event} className="event-banner-cover">
+          <div className="cover-corner">
+            <button type="button" className="btn btn-secondary btn-icon btn-sm" onClick={() => navigate(-1)} aria-label="Back">
+              <ArrowLeft size={18} aria-hidden="true" />
+            </button>
+            <UniversityMark university={university} size="lg" />
           </div>
-        )}
-        {deleteError && <div className="after-ticket"><ErrorMessage>{deleteError}</ErrorMessage></div>}
-      </section>
+        </EventCover>
+      </div>
+
+      <div className="event-layout">
+        <section className="card event-main" aria-labelledby="event-title">
+          {event.status !== 'published' && (
+            <p className={`alert ${event.status === 'cancelled' ? 'alert-error' : 'alert-warning'}`} role="status">
+              <span className="alert-text">
+                {event.status === 'cancelled'
+                  ? 'This event was cancelled. Seats can no longer be booked.'
+                  : 'Draft: only you can see this event. Publish it from Edit event.'}
+              </span>
+            </p>
+          )}
+          <div className="button-row">
+            <span className="badge dark">{CATEGORY_TEXT[event.category] ?? 'Other'}</span>
+            <EligibilityBadge event={event} user={user} />
+            {event.status !== 'published' && <StatusBadge status={event.status} />}
+          </div>
+          <div style={{ display: 'grid', gap: 6 }}>
+            {event.community && <span className="label">{event.community.name}</span>}
+            <h1 id="event-title">{event.title}</h1>
+          </div>
+          {event.description && <p className="description">{event.description}</p>}
+          <div className="eligibility-note">
+            <span className="label">Who can register</span>
+            <p>{eligibilityText(event.eligibility, university?.schools)}</p>
+          </div>
+        </section>
+
+        <aside className="card-dark event-aside on-ink" aria-label="Event details">
+          <Facts
+            items={[
+              ['Date', formatDay(event.startsAt)],
+              ['Time', formatClock(event.startsAt)],
+              ['Venue', event.venue, true],
+              ['Price', `${formatPrice(event.pricePaise)}${event.pricePaise ? ' / seat' : ''}`],
+              ['Seats', capacity],
+              ['Organized by', event.community?.name ?? event.organizer?.name, true],
+              ['Registration opens', event.registrationOpensAt && formatDate(event.registrationOpensAt), true],
+              ['Registration closes', event.registrationClosesAt && formatDate(event.registrationClosesAt), true],
+            ]}
+          />
+          {isOwner && (
+            <div className="owner-actions">
+              <Link to={`/events/${id}/edit`} className="btn btn-primary"><Pencil size={16} aria-hidden="true" /> Edit event</Link>
+              {event.status === 'published' && (
+                <Link to="/check-in" className="btn btn-ghost"><ScanLine size={16} aria-hidden="true" /> Check-in</Link>
+              )}
+              <button type="button" className="btn btn-ghost" onClick={handleDelete}>
+                <Trash2 size={16} aria-hidden="true" /> Delete
+              </button>
+            </div>
+          )}
+          <ErrorMessage>{deleteError}</ErrorMessage>
+        </aside>
+      </div>
 
       {isOwner && <VolunteerManager eventId={id} />}
       <SeatMap eventId={id} pricePaise={event.pricePaise} />
-    </>
+    </div>
   );
 }

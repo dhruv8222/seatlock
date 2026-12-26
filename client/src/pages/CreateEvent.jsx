@@ -11,12 +11,12 @@ export default function CreateEvent() {
   }
 
   return (
-    <div className="narrow">
-      <div className="page-header">
+    <div className="page narrow" style={{ display: 'grid', gap: 'var(--s-6)' }}>
+      <header style={{ display: 'grid', gap: 6 }}>
+        <span className="label">New event</span>
         <h1>Create event</h1>
-        <p>Seats are created from the rows and seats per row.</p>
-      </div>
-      <EventForm submitLabel="Create event" onSubmit={handleCreate} />
+      </header>
+      <EventForm onSubmit={handleCreate} />
     </div>
   );
 }

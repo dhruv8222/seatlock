@@ -1,17 +1,19 @@
+import { Check, X } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { api } from '../api.js';
 import { useAuth } from '../context/AuthContext.jsx';
-import { formatPrice, formatTimeLeft } from '../format.js';
 import { useLiveSeats } from '../useLiveSeats.js';
+import ReserveBar from './ReserveBar.jsx';
+import SignInSheet from './SignInSheet.jsx';
 import { ErrorMessage, Loading } from './StatusMessage.jsx';
 
-// Each status has a colour (index.css), a symbol and a text label.
+// Each status has a colour (components.css), an icon and a text label.
 const STATUS = {
-  available: { text: 'Available', symbol: '' },
-  mine: { text: 'Held by you', symbol: '✓' },
-  held: { text: 'On hold', symbol: '⋯' },
-  booked: { text: 'Booked', symbol: '✕' },
+  available: { text: 'Available', icon: null },
+  mine: { text: 'Selected', icon: Check },
+  held: { text: 'Held', icon: null },
+  booked: { text: 'Booked', icon: X },
 };
 
 function statusOf(seat) {
@@ -32,10 +34,10 @@ function applyUpdate(seats, updates) {
   });
 }
 
-const LIVE_TEXT = {
-  connecting: 'Connecting…',
-  live: 'Live',
-  reconnecting: 'Reconnecting…',
+const LIVE = {
+  connecting: ['Connecting…', ''],
+  live: ['Live', 'live-on'],
+  reconnecting: ['Reconnecting…', 'reconnecting'],
 };
 
 // pricePaise is only for the preview total. Checkout uses the server's amount.
@@ -47,6 +49,7 @@ export default function SeatMap({ eventId, pricePaise }) {
   const [busy, setBusy] = useState(false);
   const [now, setNow] = useState(Date.now());
   const [deleted, setDeleted] = useState(false);
+  const [askSignIn, setAskSignIn] = useState(false);
   const latestLoad = useRef(0);
 
   const loadSeats = useCallback(async () => {
@@ -97,6 +100,11 @@ export default function SeatMap({ eventId, pricePaise }) {
   }, [nextExpiry, loadSeats]);
 
   async function handleClick(seat) {
+    // Visitors can look, but holding a seat needs an account.
+    if (!user) {
+      setAskSignIn(true);
+      return;
+    }
     setBusy(true);
     setMessage('');
     try {
@@ -130,10 +138,9 @@ export default function SeatMap({ eventId, pricePaise }) {
   if (deleted) {
     return (
       <section className="card seatmap">
-        <p className="alert alert-error" role="alert">
-          This event was deleted, so its seats can no longer be booked.{' '}
-          <Link to="/">Browse events</Link>
-        </p>
+        <ErrorMessage>
+          This event was deleted, so its seats can no longer be booked. <Link to="/events">Browse events</Link>
+        </ErrorMessage>
       </section>
     );
   }
@@ -155,40 +162,38 @@ export default function SeatMap({ eventId, pricePaise }) {
   }
 
   const rows = [...new Set(seats.map((seat) => seat.row))];
-  // The longest row. On phones the seats shrink to fit this many (index.css).
+  // The longest row. On phones the seats shrink to fit this many (components.css).
   const columns = Math.max(...rows.map((row) => seats.filter((seat) => seat.row === row).length));
-  const showBar = myHolds.length > 0 || message;
+  const [liveText, liveClass] = LIVE[live];
 
   return (
     <>
       <section className="card seatmap" aria-labelledby="seats-heading">
         <div className="seatmap-head">
-          <div className="seatmap-title">
+          <div style={{ display: 'grid', gap: 4 }}>
             <h2 id="seats-heading">Choose your seats</h2>
-            <span className={`live-status ${live}`} role="status">
-              <span className="live-dot" aria-hidden="true" />
-              {LIVE_TEXT[live]}
-            </span>
+            <p className="muted">
+              {user
+                ? 'Tap a seat to hold it for 5 minutes. Tap it again to release it.'
+                : 'Browse freely. Sign in to reserve seats.'}
+            </p>
           </div>
-          {user ? (
-            <p className="muted">Select a seat to hold it for 5 minutes. Select it again to release it.</p>
-          ) : (
-            <p className="muted"><Link to="/login">Log in</Link> to hold seats.</p>
-          )}
+          <span className={`live ${liveClass}`} role="status">
+            <span className="live-dot" aria-hidden="true" />
+            {liveText}
+          </span>
         </div>
 
         <ul className="legend" aria-label="Seat key">
-          {Object.entries(STATUS).map(([key, { text, symbol }]) => (
+          {Object.entries(STATUS).map(([key, { text, icon: Icon }]) => (
             <li key={key}>
-              <span className={`seat ${key}`} aria-hidden="true">{symbol}</span>
+              <span className={`seat ${key}`} aria-hidden="true">{Icon && <Icon />}</span>
               {text}
             </li>
           ))}
         </ul>
 
-        {columns > 12 && (
-          <p className="scroll-hint">Scroll sideways to see every seat.</p>
-        )}
+        {columns > 10 && <p className="scroll-hint">Scroll sideways to see every seat.</p>}
         <div className="seat-scroll">
           <div className="seat-plan" style={{ '--columns': columns }}>
             <div className="stage" aria-hidden="true">Stage</div>
@@ -197,17 +202,19 @@ export default function SeatMap({ eventId, pricePaise }) {
                 <span className="row-name" aria-hidden="true">{row}</span>
                 {seats.filter((seat) => seat.row === row).map((seat) => {
                   const status = statusOf(seat);
+                  const Icon = STATUS[status].icon;
                   return (
                     <button
                       key={seat.id}
                       type="button"
                       className={`seat ${status}`}
                       aria-label={`Seat ${seat.label}, ${STATUS[status].text}`}
+                      aria-pressed={status === 'mine'}
                       title={`${seat.label}: ${STATUS[status].text}`}
-                      disabled={!user || busy || status === 'held' || status === 'booked'}
+                      disabled={busy || status === 'held' || status === 'booked'}
                       onClick={() => handleClick(seat)}
                     >
-                      {STATUS[status].symbol || seat.number}
+                      {Icon ? <Icon aria-hidden="true" /> : seat.number}
                     </button>
                   );
                 })}
@@ -218,46 +225,16 @@ export default function SeatMap({ eventId, pricePaise }) {
         </div>
       </section>
 
-      {showBar && (
-        <>
-          <div className="hold-bar-spacer" />
-          <div className="hold-bar" role="region" aria-label="Your held seats">
-            <div className="container hold-bar-inner">
-              {message && (
-                <p className="alert alert-error hold-bar-message" role="alert">
-                  <span>{message}</span>
-                  <button type="button" onClick={() => setMessage('')}>Dismiss</button>
-                </p>
-              )}
-              {myHolds.length > 0 && (
-                <>
-                  <div className="hold-summary">
-                    <strong>
-                      {myHolds.length} {myHolds.length === 1 ? 'seat' : 'seats'}:{' '}
-                      {myHolds.map((seat) => seat.label).join(', ')}
-                    </strong>
-                    <span>
-                      {myHolds.length === 1 ? 'Hold ends in' : 'Next hold ends in'}{' '}
-                      <span className="countdown">{formatTimeLeft(nextExpiry - now)}</span>
-                    </span>
-                  </div>
-                  <div className="hold-total" aria-label="Total">
-                    {formatPrice(pricePaise * myHolds.length)}
-                  </div>
-                  <button
-                    type="button"
-                    className="btn btn-primary btn-lg"
-                    disabled={busy}
-                    onClick={handleCheckout}
-                  >
-                    Checkout ({myHolds.length} {myHolds.length === 1 ? 'seat' : 'seats'})
-                  </button>
-                </>
-              )}
-            </div>
-          </div>
-        </>
-      )}
+      <ReserveBar
+        seats={myHolds}
+        msLeft={nextExpiry ? nextExpiry - now : 0}
+        totalPaise={pricePaise * myHolds.length}
+        busy={busy}
+        onReserve={handleCheckout}
+        message={message}
+        onDismiss={() => setMessage('')}
+      />
+      <SignInSheet open={askSignIn} onClose={() => setAskSignIn(false)} next={`/events/${eventId}`} />
     </>
   );
 }
