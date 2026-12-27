@@ -16,6 +16,12 @@ const { isProduction } = require('./config/env');
 
 const app = express();
 
+// In production, Nginx sits in front of the app and passes on the visitor's
+// IP (X-Forwarded-For) and whether they used HTTPS (X-Forwarded-Proto).
+// Trust exactly one hop: Nginx. Safe because port 4000 is only reachable
+// from the server itself, so nobody can skip Nginx and fake these headers.
+app.set('trust proxy', 1);
+
 // For Docker's HEALTHCHECK and hosting platforms. No login, no query: it only
 // reports whether we are connected to MongoDB (readyState 1 = connected).
 app.get('/api/health', (req, res) => {

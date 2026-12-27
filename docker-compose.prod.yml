@@ -1,0 +1,32 @@
+# Production on one server (see deploy/DEPLOY.md). Only the app: the
+# database is MongoDB Atlas, and Nginx on the server is the public entry.
+#   docker compose -f docker-compose.prod.yml up -d --build
+# One-off scripts:
+#   docker compose -f docker-compose.prod.yml run --rm app npm run migrate:universities
+#   docker compose -f docker-compose.prod.yml run --rm app npm run seed
+
+name: seatlock
+
+services:
+  app:
+    build: .
+    init: true
+    # Only this server can reach port 4000 (that is, Nginx). The internet
+    # reaches the app through Nginx on 80/443, never directly.
+    ports:
+      - "127.0.0.1:4000:4000"
+    # The server's own secrets, read when the container starts. The app
+    # refuses to start without this file.
+    env_file:
+      - path: server/.env
+        required: true
+    environment:
+      NODE_ENV: production
+      PORT: "4000"
+    restart: unless-stopped
+    # Keep at most 3 log files of 10 MB, so logs can't fill the disk.
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"

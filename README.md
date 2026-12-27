@@ -191,6 +191,17 @@ Set in `server/.env` (names only; never commit real values):
 
 The list of universities and schools lives in `server/src/config/universities.js`.
 
+## Deploy to AWS
+
+[`deploy/DEPLOY.md`](deploy/DEPLOY.md) is a step-by-step guide for one EC2 server (Ubuntu 24.04, t3.small):
+
+- Docker runs only the app ([`docker-compose.prod.yml`](docker-compose.prod.yml)), bound to `127.0.0.1:4000`.
+- Nginx is the only public entry ([`deploy/nginx/seatlock.conf`](deploy/nginx/seatlock.conf)), with WebSocket support for Socket.IO.
+- HTTPS is free, from Let's Encrypt on an `<ip>.sslip.io` name.
+- MongoDB Atlas is the database.
+
+Express trusts exactly one proxy hop (`trust proxy` 1), so behind Nginx it sees the visitor's IP and that they used HTTPS. Redeploy with [`deploy/update.sh`](deploy/update.sh). The guide ends with a teardown checklist so nothing keeps charging.
+
 ## Payments
 
 Free events (price 0) skip payment entirely: there is no Payment record and no Razorpay order. Paid events use **Razorpay test mode** only. No real money moves. With `PAYMENT_PROVIDER=razorpay` and test keys, Checkout accepts Razorpay's test cards and UPI ids. Add a webhook in the Razorpay Dashboard pointing to `https://<your-domain>/api/payments/webhook` with the events `payment.captured`, `order.paid` and `payment.failed`. With `PAYMENT_PROVIDER=simulated`, checkout shows "Pay (simulated)" and "Simulate failed payment" buttons instead, which is what tests and CI use.
