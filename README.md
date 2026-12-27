@@ -191,16 +191,16 @@ Set in `server/.env` (names only; never commit real values):
 
 The list of universities and schools lives in `server/src/config/universities.js`.
 
-## Deploy to AWS
+## Deploy to Azure
 
-[`deploy/DEPLOY.md`](deploy/DEPLOY.md) is a step-by-step guide for one EC2 server (Ubuntu 24.04, t3.small):
+[`deploy/DEPLOY.md`](deploy/DEPLOY.md) is a step-by-step guide for one Ubuntu 24.04 VM (Standard_B2s, Azure for Students), all in one resource group:
 
 - Docker runs only the app ([`docker-compose.prod.yml`](docker-compose.prod.yml)), bound to `127.0.0.1:4000`.
 - Nginx is the only public entry ([`deploy/nginx/seatlock.conf`](deploy/nginx/seatlock.conf)), with WebSocket support for Socket.IO.
-- HTTPS is free, from Let's Encrypt on an `<ip>.sslip.io` name.
+- HTTPS is free, from Let's Encrypt on the VM's Azure DNS name (`<label>.centralindia.cloudapp.azure.com`).
 - MongoDB Atlas is the database.
 
-Express trusts exactly one proxy hop (`trust proxy` 1), so behind Nginx it sees the visitor's IP and that they used HTTPS. Redeploy with [`deploy/update.sh`](deploy/update.sh). The guide ends with a teardown checklist so nothing keeps charging.
+Express trusts exactly one proxy hop (`trust proxy` 1), so behind Nginx it sees the visitor's IP and that they used HTTPS. Redeploy with [`deploy/update.sh`](deploy/update.sh). The guide covers auto-shutdown to save credit, and ends with a teardown checklist: delete the resource group, then clean up Atlas, GitHub and Razorpay.
 
 ## Payments
 
