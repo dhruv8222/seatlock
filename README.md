@@ -180,6 +180,7 @@ Set in `server/.env` (names only; never commit real values):
 | `RAZORPAY_KEY_SECRET` | Razorpay test key secret |
 | `RAZORPAY_WEBHOOK_SECRET` | The secret set on the webhook in the Razorpay Dashboard |
 | `SEED_ORGANIZER_NAME`, `SEED_ORGANIZER_EMAIL`, `SEED_ORGANIZER_PASSWORD` | Used only by `npm run seed` |
+| `SEED_DEMO_PASSWORD` | Optional. Password for the two demo students made by `npm run seed:demo`. If it isn't set, each new demo account gets a random password, printed once |
 
 ### Scripts in `server/`
 
@@ -187,6 +188,7 @@ Set in `server/.env` (names only; never commit real values):
 |---|---|---|
 | `npm run migrate:universities` | Creates the university, its schools and a default community, and moves older data into them. Maps or clears school codes that no longer exist. | Yes |
 | `npm run seed` | Creates the first organizer (organizers can't sign up themselves). Also syncs the school list. | Yes |
+| `npm run seed:demo` | Demo data for Bennett University in the current database: 3 communities, 7 published events (free and paid, some with eligibility limits) and 2 demo students. Needs the organizer from `npm run seed`, and prints what it created and the demo logins. Never runs automatically | Yes (adds only what's missing) |
 | `npm run backfill:seats` | Creates seats for events made before seat maps existed, and records who booked each older booked seat (for the seat limit) | Yes |
 
 The list of universities and schools lives in `server/src/config/universities.js`.

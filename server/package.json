@@ -7,6 +7,7 @@
     "start": "node server.js",
     "dev": "node --watch server.js",
     "seed": "node scripts/seedOrganizer.js",
+    "seed:demo": "node scripts/seedDemo.js",
     "backfill:seats": "node scripts/backfillSeats.js",
     "migrate:universities": "node scripts/migrateUniversities.js",
     "test": "jest"
