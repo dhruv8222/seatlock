@@ -96,7 +96,8 @@ async function holdSeat(eventId, seatId, user) {
 
   // Parallel requests for different seats can all pass the first count.
   // So count again after claiming: whoever claims last sees every earlier
-  // claim and undoes its own.
+  // claim and undoes its own. In a burst, every request may back off (they
+  // all claim before any re-counts): safe, and the user just taps again.
   if ((await countMySeats(eventId, userId)) > limit) {
     await undoHold(seat);
     // Someone may have refetched while the seat was briefly held.

@@ -176,19 +176,33 @@ describe('seat limit per person', () => {
 
   test('20 holds at the same time never leave a user with more than the limit', async () => {
     const { event, seats: list } = await createEvent({ maxSeatsPerUser: 2 });
-    let best = 0;
-    for (let round = 0; round < 10; round++) {
-      await Seat.updateMany({ event: event._id }, { $set: { status: 'available' }, $unset: { heldBy: 1, holdExpiresAt: 1 } });
-      const results = await Promise.allSettled(
-        list.map((seat) => seatService.holdSeat(event._id, seat._id, me.user))
-      );
-      const held = await Seat.countDocuments({ event: event._id, heldBy: me.user._id, status: 'held' });
-      expect(held).toBeLessThanOrEqual(2);
-      // Every success is a real hold, and every refused claim was undone.
-      expect(held).toBe(results.filter((r) => r.status === 'fulfilled').length);
-      best = Math.max(best, held);
+    const results = await Promise.allSettled(
+      list.map((seat) => seatService.holdSeat(event._id, seat._id, me.user))
+    );
+
+    // The safety rule. How many of the 20 win depends on timing: 0, 1 or 2
+    // (if every request claims before any re-counts, all of them back off).
+    // It is never more than the limit.
+    const held = await Seat.countDocuments({ event: event._id, heldBy: me.user._id, status: 'held' });
+    expect(held).toBeLessThanOrEqual(2);
+    // Every success is a real hold, every refusal is the limit message, and
+    // every refused claim was undone (no seat is left held by nobody's success).
+    const won = results.filter((r) => r.status === 'fulfilled');
+    expect(won).toHaveLength(held);
+    for (const r of results.filter((r) => r.status === 'rejected')) {
+      expect(r.reason).toMatchObject({ status: 409, message: 'You can have at most 2 seats for this event' });
     }
-    expect(best).toBeGreaterThan(0); // the limit is not just refusing everyone
+    expect(await Seat.countDocuments({ event: event._id, status: 'held' })).toBe(held);
+
+    // The limit doesn't refuse everyone: trying again one at a time fills
+    // up to exactly the limit, whatever the burst left, and no further.
+    const free = await Seat.find({ event: event._id, status: 'available' }).sort({ number: 1 });
+    for (const seat of free.slice(0, 2 - held)) {
+      await me.agent.post(holdUrl(seat, event._id)).expect(200);
+    }
+    const third = await me.agent.post(holdUrl(free[2 - held], event._id)).expect(409);
+    expect(third.body.message).toBe('You can have at most 2 seats for this event');
+    expect(await Seat.countDocuments({ event: event._id, heldBy: me.user._id, status: 'held' })).toBe(2);
   });
 
   test('booked seats count under parallel requests too', async () => {
