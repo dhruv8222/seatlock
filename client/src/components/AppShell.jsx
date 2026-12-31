@@ -1,6 +1,7 @@
 import { CalendarDays, House, LayoutDashboard, ScanLine, Ticket, UserRound } from 'lucide-react';
 import { Link, useLocation } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext.jsx';
+import { loginLink } from '../nextPath.js';
 import Avatar from './Avatar.jsx';
 
 // Creating or editing an event is organizer work, so it lights up "My events"
@@ -43,7 +44,7 @@ export function Logo() {
 // Top bar everywhere (full links on a laptop), and a bottom tab bar on phones.
 export default function AppShell({ children }) {
   const { user, loading } = useAuth();
-  const { pathname } = useLocation();
+  const { pathname, search } = useLocation();
   const links = linksFor(user);
   // The scanner takes the whole phone screen; it has its own close button.
   const immersive = pathname === '/check-in';
@@ -72,7 +73,7 @@ export default function AppShell({ children }) {
           <div className="topbar-end">
             {!loading && !user && (
               <>
-                <Link to={`/login?next=${encodeURIComponent(pathname)}`} className="btn btn-ghost btn-sm">Log in</Link>
+                <Link to={loginLink(pathname, search)} className="btn btn-ghost btn-sm">Log in</Link>
                 <Link to="/register" className="btn btn-dark btn-sm">Sign up</Link>
               </>
             )}

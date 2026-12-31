@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Link, useLocation, useNavigate } from 'react-router-dom';
+import { Link, Navigate, useLocation } from 'react-router-dom';
 import { Logo } from '../components/AppShell.jsx';
 import FieldError from '../components/FieldError.jsx';
 import PasswordField from '../components/PasswordField.jsx';
@@ -8,8 +8,7 @@ import { useAuth } from '../context/AuthContext.jsx';
 import { nextPath } from '../nextPath.js';
 
 export default function Login() {
-  const { login } = useAuth();
-  const navigate = useNavigate();
+  const { user, loading, login } = useAuth();
   const location = useLocation();
   const next = nextPath(location.search);
   const [email, setEmail] = useState('');
@@ -29,14 +28,20 @@ export default function Login() {
 
     setBusy(true);
     try {
+      // On success the user is set, and the redirect below sends us on.
       await login(email, password);
-      navigate(next, { replace: true });
     } catch (err) {
       // The server gives one message for a wrong email or password, on purpose.
       setError(err.message);
+    } finally {
+      // Always leave "Logging in...", on success and on error.
       setBusy(false);
     }
   }
+
+  // Logged in (just now, or already when this page opened): never show the
+  // form, go to ?next= or home. One rule for both cases.
+  if (!loading && user) return <Navigate to={next} replace />;
 
   return (
     <div className="auth-screen">

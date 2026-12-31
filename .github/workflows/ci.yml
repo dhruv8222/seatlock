@@ -38,7 +38,7 @@ jobs:
       - run: npm test
 
   client:
-    name: Client build
+    name: Client tests and build
     runs-on: ubuntu-latest
     timeout-minutes: 10
     defaults:
@@ -54,6 +54,7 @@ jobs:
           cache-dependency-path: client/package-lock.json
 
       - run: npm ci
+      - run: npm test
       - run: npm run build
 
   docker:
